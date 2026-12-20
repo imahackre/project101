@@ -13,8 +13,8 @@ export default defineConfig({
         'icons/icon-512.png',
       ],
       manifest: {
-        name: 'PulsePlan',
-        short_name: 'PulsePlan',
+        name: 'Raquo',
+        short_name: 'Raquo',
         description: 'Calm, offline-first study and life triage for college students.',
         theme_color: '#0f172a',
         background_color: '#0f172a',

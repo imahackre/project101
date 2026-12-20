@@ -4,7 +4,7 @@ import type {
   TableName, Task, TaskEvent, TriageSession, UserSettings,
 } from './types';
 
-export const PULSEPLAN_DB_NAME = 'PulsePlanDB';
+export const RAQUO_DB_NAME = 'RaquoDB';
 export const SCHEMA_VERSION = 1;
 
 /**
@@ -25,7 +25,7 @@ export const V1_STORES: Record<TableName, string> = {
   nightly_reflections: '++id, &reflection_date',
 };
 
-export class PulsePlanDatabase extends Dexie {
+export class RaquoDatabase extends Dexie {
   user_settings!: EntityTable<UserSettings, 'id'>;
   courses!: EntityTable<Course, 'id'>;
   fixed_blocks!: EntityTable<FixedBlock, 'id'>;
@@ -36,17 +36,17 @@ export class PulsePlanDatabase extends Dexie {
   task_events!: EntityTable<TaskEvent, 'id'>;
   nightly_reflections!: EntityTable<NightlyReflection, 'id'>;
 
-  constructor(name = PULSEPLAN_DB_NAME, options?: DexieOptions) {
+  constructor(name = RAQUO_DB_NAME, options?: DexieOptions) {
     super(name, options);
     this.version(SCHEMA_VERSION).stores(V1_STORES);
   }
 }
 
-export function createPulsePlanDatabase(name = PULSEPLAN_DB_NAME, options?: DexieOptions): PulsePlanDatabase {
-  return new PulsePlanDatabase(name, options);
+export function createRaquoDatabase(name = RAQUO_DB_NAME, options?: DexieOptions): RaquoDatabase {
+  return new RaquoDatabase(name, options);
 }
 
-export const db = new PulsePlanDatabase();
+export const db = new RaquoDatabase();
 
 export function createDefaultUserSettings(nowIso = new Date().toISOString()): UserSettings {
   return {
@@ -60,7 +60,7 @@ export function createDefaultUserSettings(nowIso = new Date().toISOString()): Us
   };
 }
 
-export async function ensureUserSettings(database: PulsePlanDatabase, nowIso?: string): Promise<UserSettings> {
+export async function ensureUserSettings(database: RaquoDatabase, nowIso?: string): Promise<UserSettings> {
   return database.transaction('rw', database.user_settings, async () => {
     const existing = await database.user_settings.get(1);
     if (existing !== undefined) return existing;

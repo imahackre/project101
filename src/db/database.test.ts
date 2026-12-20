@@ -1,7 +1,7 @@
 import Dexie from 'dexie';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createPulsePlanDatabase, ensureUserSettings, type PulsePlanDatabase } from './database';
+import { createRaquoDatabase, ensureUserSettings, type RaquoDatabase } from './database';
 import { TABLE_NAMES, type Task } from './types';
 
 const NOW = '2026-12-21T01:00:00.000Z';
@@ -16,11 +16,11 @@ function makeTask(overrides: Partial<Omit<Task, 'id'>> = {}): Omit<Task, 'id'> {
   };
 }
 
-describe('PulsePlanDatabase v1 schema', () => {
-  let testDb: PulsePlanDatabase;
+describe('RaquoDatabase v1 schema', () => {
+  let testDb: RaquoDatabase;
 
   beforeEach(async () => {
-    testDb = createPulsePlanDatabase(`pulseplan-test-${Math.random().toString(36).slice(2)}`, {
+    testDb = createRaquoDatabase(`raquo-test-${Math.random().toString(36).slice(2)}`, {
       indexedDB: new IDBFactory(),
       IDBKeyRange,
     });

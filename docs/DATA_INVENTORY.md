@@ -6,7 +6,7 @@
 
 ## Classification and storage rules
 
-PulsePlan v1 stores all user records locally on the student's device inside browser IndexedDB (Dexie.js) or the sandboxed Capacitor iOS WebView container. No user account, full name, email address, student ID, phone number, or GPS coordinate is collected in v1.
+Raquo v1 stores all user records locally on the student's device inside browser IndexedDB (Dexie.js) or the sandboxed Capacitor iOS WebView container. No user account, full name, email address, student ID, phone number, or GPS coordinate is collected in v1.
 
 Each stored column falls into one of four sensitivity classes:
 
@@ -151,9 +151,9 @@ Small UI state keys live in `localStorage` or `sessionStorage`: Classroom Privac
 
 ## RA 10173 (Philippine Data Privacy Act) basis and rights mapping
 
-Because PulsePlan v1 has no backend server, the student retains direct physical custody of all personal records on their own browser or iPhone. For campus beta testing (`US-25`) and public static distribution (`SEC-07`), the design applies the RA 10173 principles of transparency, legitimate purpose, and proportionality:
+Because Raquo v1 has no backend server, the student retains direct physical custody of all personal records on their own browser or iPhone. For campus beta testing (`US-25`) and public static distribution (`SEC-07`), the design applies the RA 10173 principles of transparency, legitimate purpose, and proportionality:
 
-| RA 10173 principle or data subject right | How PulsePlan v1 fulfills it | Linked backlog control |
+| RA 10173 principle or data subject right | How Raquo v1 fulfills it | Linked backlog control |
 |---|---|---|
 | Lawful basis and proportionality | Core planning stores data only on the student's device without accounts, identity fields, or remote servers. Optional beta research export and optional crash reporting rely on explicit, separate opt-in consent. | `SEC-01`, `SEC-02`, `US-25`, `EN-07` |
 | Right to be informed (Notice) | Hosted `/privacy` page and in-app Settings notice explain browser-local storage, Safari 7-day tab eviction vs. Home Screen install, and exact fields included in optional beta exports. | `SEC-07`, `SEC-06`, `US-25` |
