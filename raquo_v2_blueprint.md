@@ -1,13 +1,13 @@
-# PulsePlan (initial product name) v2 — Research-Backed Technical & UX Blueprint
+# Raquo v2 - Research-Backed Technical & UX Blueprint
 
 **Product Type:** Native Mobile Student Life & Study Triage App  
 **Core Thesis:** Replace cluttered, guilt-inducing student dashboards with a calm, anti-dashboard native app that answers *"What is the best thing I can realistically do right now?"* by combining behavioral science, sleep physiology, rolling-horizon scheduling, JITAI guardrails, and lightweight Constraint Satisfaction (CSP) feasibility checks.
 
 ## 1. Evidence-Based Design Foundation
 
-Every core UX and algorithmic decision in PulsePlan v2 maps directly to empirical research in cognitive psychology, sleep science, HCI, and mobile health:
+Every core UX and algorithmic decision in Raquo v2 maps directly to empirical research in cognitive psychology, sleep science, HCI, and mobile health:
 
-| Research Area & Source | Empirical Finding | Concrete Design Decision in PulsePlan v2 |
+| Research Area & Source | Empirical Finding | Concrete Design Decision in Raquo v2 |
 | :--- | :--- | :--- |
 | **Mood-Regulation Procrastination** (Sirois & Pychyl, 2013) | Procrastination is short-term mood repair to avoid aversive tasks; guilt triggers "inaction inertia." | Zero red overdue walls or broken-streak penalties; neutral Nightly Reset + "Feels Heavy" 15m starter sprints. |
 | **Choice Overload & Hick's Law** (Iyengar & Lepper, 2000; Hick, 1952) | In a college essay study ($N=193$), 74% completed the task under limited choice vs. 60% under extensive choice. | Hide the full backlog by default; cap the Now screen to **1–3 curated triage cards**. |

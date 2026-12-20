@@ -2,7 +2,7 @@
 
 **Status:** Active for Release 1 through Release 3 (`EN-05`, Issue #3)
 **Last updated:** 2026-12-21
-**Schema source:** `pulseplan_v2_blueprint.md` Section 6 (implemented in Dexie.js under `EN-03`)
+**Schema source:** `raquo_v2_blueprint.md` Section 6 (implemented in Dexie.js under `EN-03`)
 
 ## Classification and storage rules
 
