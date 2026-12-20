@@ -1,0 +1,11 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+*.local
+.DS_Store
+ios/App/build/
+*.ipa
+*.p12
+*.mobileprovision
