@@ -4,7 +4,7 @@
 - Project title: Raquo - Offline-First Student Life & Study Triage PWA (+ Personal Sideloaded iOS `.ipa`)
 - Workflow mode: Solo Continuous Kanban + GitHub Milestones (no Scrum sprint planning)
 - Effective date: 2026-12-21
-- Linked specs: `pulseplan_v2_blueprint.md`, `product_backlog.md`
+- Linked specs: `raquo_v2_blueprint.md`, `product_backlog.md`
 
 ---
 

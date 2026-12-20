@@ -3,11 +3,11 @@
 ## Team information
 
 - Team name: Solo developer (sire)
-- Project title: Raquo (formerly working title PulsePlan)
+- Project title: Raquo
 - Primary user group for the first release: College students (iPhone, Android, and laptop via PWA; plus personal sideloaded `.ipa` for the developer's iPhone)
 - Stack and platform target: Vite + React + TypeScript + Dexie.js (IndexedDB) PWA for public release ($0) + Capacitor unsigned `.ipa` via GitHub Actions `macos-latest` for personal iPhone sideloading
 - Format: User stories with one use case, plus enabler and security stories
-- Source blueprint: `/home/sire/project-101/pulseplan_v2_blueprint.md`
+- Source blueprint: `/home/sire/project-101/raquo_v2_blueprint.md`
 
 | Member | GitHub username | Role |
 |---|---|---|
@@ -19,7 +19,7 @@ No primary student interviews have been run yet. This initial backlog draws from
 
 | Code | Source | Type | Date | Notes |
 |---|---|---|---|---|
-| B1 | Original v2 technical and UX blueprint (`pulseplan_v2_blueprint.md`) | Internal spec | 2026-12-20 | Architecture, 3-layer algorithm, screen flows, 9-table schema, and phased roadmap (v1 intentionally adapts Section 2 to a $0 PWA + personal `.ipa`) |
+| B1 | Raquo v2 technical and UX blueprint (`raquo_v2_blueprint.md`) | Internal spec | 2026-12-20 | Architecture, 3-layer algorithm, screen flows, 9-table schema, and phased roadmap (v1 intentionally adapts Section 2 to a $0 PWA + personal `.ipa`) |
 | L | Research literature cited in B1 (behavioral psychology, sleep science, HCI, mHealth) | Primary literature | 1994-2026 | Empirical basis for anti-guilt triage, spaced sessions, JITAI guardrails, EMA calibration, and sleep anchors |
 | UX1 | YouTube UX psychology video transcript (UX Peak channel) | Secondary UX source | 2026-12-20 | Six UX principles; unverified video percentages dropped and each principle checked against primary papers |
 | P1 | OWASP Application Security Verification Standard (ASVS) and MASVS | Security standard | 2026-12-21 | Baseline Web/PWA L1 security headers, XSS defense, and Capacitor WebView/storage hygiene |
@@ -1272,11 +1272,11 @@ Select one option:
 
 | Member who used AI | Tool | Purpose and sections assisted | How output was checked or revised |
 |---|---|---|---|
-| sire (Solo developer) | Antigravity (Claude Opus / Gemini) | Drafted and re-baselined the full solo PWA-first + personal Capacitor `.ipa` product backlog (Sections 1-16) from `pulseplan_v2_blueprint.md`, the UX video transcript, Capacitor/Dexie docs, and OWASP security guidelines | Pending solo developer review |
+| sire (Solo developer) | Antigravity (Claude Opus / Gemini) | Drafted and re-baselined the full solo PWA-first + personal Capacitor `.ipa` product backlog (Sections 1-16) from `raquo_v2_blueprint.md`, the UX video transcript, Capacitor/Dexie docs, and OWASP security guidelines | Pending solo developer review |
 
 ### Main prompts or interaction summary
 
-Provided `pulseplan_v2_blueprint.md`, an example product backlog template, and a UX psychology video transcript, then confirmed a $0 solo PWA-first approach (Vite + React + TypeScript + Dexie IndexedDB) for public publishing paired with a personal Capacitor unsigned `.ipa` for iPhone sideloading.
+Provided `raquo_v2_blueprint.md`, an example product backlog template, and a UX psychology video transcript, then confirmed a $0 solo PWA-first approach (Vite + React + TypeScript + Dexie IndexedDB) for public publishing paired with a personal Capacitor unsigned `.ipa` for iPhone sideloading.
 
 We acknowledge that AI-generated suggestions are not evidence of actual stakeholder interviews, feedback, or verified user needs. Every finding in Section 2 is currently grounded in published literature, platform standards, or the blueprint, and primary student evidence (`EN-06`) and walk-throughs (Section 11) remain pending until conducted with real students. We remain responsible for the accuracy and explainability of this document.
 
