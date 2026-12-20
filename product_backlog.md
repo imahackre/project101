@@ -3,7 +3,7 @@
 ## Team information
 
 - Team name: Solo developer (sire)
-- Project title: PulsePlan (working title)
+- Project title: Raquo (formerly working title PulsePlan)
 - Primary user group for the first release: College students (iPhone, Android, and laptop via PWA; plus personal sideloaded `.ipa` for the developer's iPhone)
 - Stack and platform target: Vite + React + TypeScript + Dexie.js (IndexedDB) PWA for public release ($0) + Capacitor unsigned `.ipa` via GitHub Actions `macos-latest` for personal iPhone sideloading
 - Format: User stories with one use case, plus enabler and security stories
@@ -19,7 +19,7 @@ No primary student interviews have been run yet. This initial backlog draws from
 
 | Code | Source | Type | Date | Notes |
 |---|---|---|---|---|
-| B1 | PulsePlan v2 technical and UX blueprint (`pulseplan_v2_blueprint.md`) | Internal spec | 2026-12-20 | Architecture, 3-layer algorithm, screen flows, 9-table schema, and phased roadmap (v1 intentionally adapts Section 2 to a $0 PWA + personal `.ipa`) |
+| B1 | Original v2 technical and UX blueprint (`pulseplan_v2_blueprint.md`) | Internal spec | 2026-12-20 | Architecture, 3-layer algorithm, screen flows, 9-table schema, and phased roadmap (v1 intentionally adapts Section 2 to a $0 PWA + personal `.ipa`) |
 | L | Research literature cited in B1 (behavioral psychology, sleep science, HCI, mHealth) | Primary literature | 1994-2026 | Empirical basis for anti-guilt triage, spaced sessions, JITAI guardrails, EMA calibration, and sleep anchors |
 | UX1 | YouTube UX psychology video transcript (UX Peak channel) | Secondary UX source | 2026-12-20 | Six UX principles; unverified video percentages dropped and each principle checked against primary papers |
 | P1 | OWASP Application Security Verification Standard (ASVS) and MASVS | Security standard | 2026-12-21 | Baseline Web/PWA L1 security headers, XSS defense, and Capacitor WebView/storage hygiene |
@@ -44,7 +44,7 @@ No primary student interviews have been run yet. This initial backlog draws from
 | F9 | L (Masicampo & Baumeister, 2011) | Unplanned personal errands cause intrusive Zeigarnik thoughts during study, while making a concrete plan stops the interference. | One capture inbox for both academic tasks and daily errands, routed away from peak study hours. | Unified Study and Life/Errand capture with domain bonuses that route errands into low-energy or transition gaps. | F |
 | F10 | L (Chang et al., 2015; Samani & Heath, 2018; Nahum-Shani et al., 2018) | A 20m moderate exercise bout (plus 10m warm-up and cooldown) sits at the cognitive sweet spot, and a 10m aerobic bout also improves attention control. | Context-aware movement prompts sized to the student's actual location and free window. | Optional 10m Campus Walk card for 15m+ campus gaps and 35m Home Workout card for 40m+ home gaps when energy is low. | F |
 | F11 | L (Horvitz, 1999), B1 | Mixed-initiative interfaces must preserve user control and keep rejection cost low; B1 cites mobile card swipe guidance for small sets with clear indicators. | Fast dismissal and obvious card navigation without trapping the student in an algorithm's guess. | Horizontal swipe capped at 3 cards with pagination dots, peeking edge, and 1-tap Not Now snooze. | Q |
-| F12 | B1 (Section 2), P3, P4, P5 | Shipping a paid App Store native binary costs $99/year and excludes Android students, while free-Apple-ID sideloading strips App Groups needed by WidgetKit. A public PWA reaches iPhone, Android, and laptop students for $0, and Capacitor wraps the same app into an unsigned `.ipa` for personal iPhone sideloading. | Zero-cost cross-device public distribution plus a personal installable iPhone package built from Linux. | Build PulsePlan in Vite + React + TypeScript + `vite-plugin-pwa` for public launch, and wrap with Capacitor + GitHub Actions `macos-latest` (`CODE_SIGNING_ALLOWED=NO`) for a personal sideloaded `.ipa`; defer paid native alarms and widgets to Later. | C |
+| F12 | B1 (Section 2), P3, P4, P5 | Shipping a paid App Store native binary costs $99/year and excludes Android students, while free-Apple-ID sideloading strips App Groups needed by WidgetKit. A public PWA reaches iPhone, Android, and laptop students for $0, and Capacitor wraps the same app into an unsigned `.ipa` for personal iPhone sideloading. | Zero-cost cross-device public distribution plus a personal installable iPhone package built from Linux. | Build Raquo in Vite + React + TypeScript + `vite-plugin-pwa` for public launch, and wrap with Capacitor + GitHub Actions `macos-latest` (`CODE_SIGNING_ALLOWED=NO`) for a personal sideloaded `.ipa`; defer paid native alarms and widgets to Later. | C |
 | F13 | B1 (Section 2), P5 | Campus buildings and dorms frequently have Wi-Fi dead zones where server-dependent planners stall. | Instant triage, scheduling, and feasibility checks with zero backend dependency. | Offline-first IndexedDB storage (`Dexie.js`) + Service Worker caching static assets with on-device gap finder, triage scorer, EMA calibrator, and Web Worker CSP checker. | Q |
 | F14 | UX1, Johnson & Goldstein (2003) | People treat preselected defaults as implicit recommendations, reducing decision fatigue on blank forms. | Setup and task entry that let students scan and adjust instead of filling blank fields from scratch. | Prefilled defaults in sleep onboarding (23:30 bedtime, 07:00-07:45 wake) and Quick Capture (study, 30m, medium). | Q |
 | F15 | UX1, Nunes & Dreze (2006) | Endowed progress increases completion rates when people see they have already made headway toward a finish line. | An onboarding flow that acknowledges real progress from step one without inventing fake steps. | Multi-step onboarding progress indicator that checks off completed sleep anchors ("Step 2 of 3") and never starts at 0%. | Q |
@@ -53,7 +53,7 @@ No primary student interviews have been run yet. This initial backlog draws from
 | F18 | UX1, Kahneman & Tversky (1979) | Loss framing is psychologically stronger than equivalent gain framing, which makes threat copy manipulative when applied to anxious procrastinators. | Strict guardrails preventing guilt or threat copy from undermining the anti-guilt core thesis (F1). | Reject loss-framed copy for tasks, deadlines, and missed sessions; permit neutral data-safety wording only for backup and erase flows. | C |
 | F19 | UX1 | People judge numbers relative to the anchor shown beside them (contrast effect). | Honest visual framing that makes intimidating workloads feel manageable without trickery. | Show starter sprints relative to the full goal ("15m of 6h") and CSP overflow relative to the 48-72h window. | Q |
 | F20 | P2 (RA 10173) | Class schedules, sleep windows, task titles, and campus/home location tags reveal daily routines and qualify as personal data. | Local-first privacy by default, plain disclosure, and full user control to export or erase records. | In-app privacy notice, full data erase, JSON data export, and zero hidden data collection in v1. | C |
-| F21 | B1, P1 (OWASP ASVS) | Browser tabs, open laptop screens, and notifications sit visible to classmates in libraries and lecture halls, exposing personal task titles and errands. | Safe bystander masking that hides personal titles unless the student reveals them. | Classroom privacy mode enabled by default: generic tab title (`PulsePlan`), 1-tap "Hide titles" toggle, and masked notification text. | Q |
+| F21 | B1, P1 (OWASP ASVS) | Browser tabs, open laptop screens, and notifications sit visible to classmates in libraries and lecture halls, exposing personal task titles and errands. | Safe bystander masking that hides personal titles unless the student reveals them. | Classroom privacy mode enabled by default: generic tab title (`Raquo`), 1-tap "Hide titles" toggle, and masked notification text. | Q |
 | F22 | P3 (iOS Safari PWA), P4 | PWAs cannot ring locked-screen audio alarms when closed, and immediate browser install or notification popups drive drop-off. | Honest wake-time guidance using the phone's Clock app plus non-nagging install prompts. | Wake-time advisor with Clock handoff (`US-15`), non-nagging Home Screen install guide (`SEC-06`), and true native OS alarms deferred to Later. | C |
 | F23 | P1 (OWASP ASVS), P2 (RA 10173) | Public web/PWA publishing requires a hosted privacy policy (`/privacy`), strict HTTP security headers, and plain RA 10173 disclosure. | Ship-ready web privacy and security baseline before sharing the public URL with classmates. | Hosted `/privacy` policy, strict HTTP headers (`Content-Security-Policy`, `X-Content-Type-Options`, `Referrer-Policy`), and RA 10173 notice. | C |
 | F24 | P1 (OWASP ASVS), P3 (WebKit storage) | Regular Safari tabs evict IndexedDB after 7 days of inactivity, and web apps face DOM-XSS and third-party CDN tracking risks. | Durable standalone storage, portable backups, and strict client-side isolation. | Standalone Home Screen install + `navigator.storage.persist()` (`SEC-01`), mandatory JSON backup export and restore (`SEC-04`), self-hosted assets with `connect-src 'none'`, and zero `dangerouslySetInnerHTML`. | Q |
@@ -70,7 +70,7 @@ No primary student interviews have been run yet. This initial backlog draws from
 | Loss aversion / threat framing | Rejected for tasks (conflicts with F1) | `NFR-10` (banned in task UI; neutral wording allowed only for backup/erase) |
 | Contrast effect | Applied to honest workload copy | `US-04` ("35m of 3h 30m"), `US-18` (overflow relative to 48-72h window) |
 
-The video is useful for onboarding and task capture, where blank screens and upfront walls cause early drop-off. Because the video comes from a conversion-focused SaaS channel, its persuasion tactics cannot be copied wholesale into a student study tool. Smart defaults, reciprocity, light ownership, and relative framing fit PulsePlan's low-friction design directly, and endowed progress works once we count real steps and skip fake stamps. Loss aversion fails the core thesis in F1: threatening a student who already avoids a heavy assignment increases guilt and pushes them away from opening the app. We also dropped the video's unsourced statistics (such as "70-90% never change defaults" and "+2,000% free sample lift") and grounded each kept principle in primary research instead.
+The video is useful for onboarding and task capture, where blank screens and upfront walls cause early drop-off. Because the video comes from a conversion-focused SaaS channel, its persuasion tactics cannot be copied wholesale into a student study tool. Smart defaults, reciprocity, light ownership, and relative framing fit Raquo's low-friction design directly, and endowed progress works once we count real steps and skip fake stamps. Loss aversion fails the core thesis in F1: threatening a student who already avoids a heavy assignment increases guilt and pushes them away from opening the app. We also dropped the video's unsourced statistics (such as "70-90% never change defaults" and "+2,000% free sample lift") and grounded each kept principle in primary research instead.
 
 ### Assumption log
 
@@ -78,7 +78,7 @@ The video is useful for onboarding and task capture, where blank screens and upf
 |---|---|---|---|
 | A1 | Students will finish a sub-60-second onboarding flow and tap energy/context check-ins several times per day. | High | Track onboarding completion time in 5-student usability tests and daily check-in counts during the R3 campus PWA beta. |
 | A2 | The weighted triage formula (0.45 urgency, 0.30 energy, 0.15 time fit, 0.10 priority) produces top cards that students accept. | High | Measure `started` vs. `snoozed` ratios in beta exports (`US-25`); target is `started` >= 40% of shown first cards. |
-| A3 | Students accept setting their phone's built-in Clock alarm from PulsePlan's wake-time advisor (`US-15`) and adding the PWA to their Home Screen for storage persistence, and GitHub Actions `macos-latest` compiles a sideloadable Capacitor unsigned `.ipa` cleanly for `sire`. | High | Validate Clock handoff and Home Screen install acceptance in `EN-06` interviews and run the `EN-04` Capacitor `.ipa` pipeline in R2. |
+| A3 | Students accept setting their phone's built-in Clock alarm from Raquo's wake-time advisor (`US-15`) and adding the PWA to their Home Screen for storage persistence, and GitHub Actions `macos-latest` compiles a sideloadable Capacitor unsigned `.ipa` cleanly for `sire`. | High | Validate Clock handoff and Home Screen install acceptance in `EN-06` interviews and run the `EN-04` Capacitor `.ipa` pipeline in R2. |
 | A4 | Students accept a single-device, offline-only PWA v1 (backed by JSON export/restore) with no cloud sync yet. | Medium | Ask during `EN-06` student interviews (both Android and iPhone students) and confirm in the R3 beta survey. |
 | A5 | The initial release launches in the Philippines, making Republic Act No. 10173 the baseline privacy law. | Low | Confirm target launch region before publishing `/privacy` in `SEC-07`. |
 | A6 | Solo developer (`sire`) sustains about 4 focused dev-days per week across a 33-week reference horizon (132 dev-days total) under Continuous Kanban + 3 GitHub Milestones. | High | Track actual weekly throughput during R1 alongside CS coursework and defer Should-haves if real pace is lower. |
@@ -108,7 +108,7 @@ Sizes use focused engineering effort: `S` is roughly 2 dev-days, `M` is roughly 
 | US-14 | As a student planning my week, I want vertical Backlog and Weekly Schedule screens to inspect, unsnooze, or edit tasks and fixed blocks, so that I keep full visibility without cluttering the Now screen. | F2, F11 | E2 Capture & planning | Yes |
 | US-15 | As a student protecting my sleep schedule in a PWA, I want a wake-time advisor that computes tomorrow's recommended alarm time inside my anchor window and gives a fast Clock handoff (plus optional `.ics` / Shortcuts helper), so that I set an accurate alarm without relying on unreliable background browser audio. | F8, F12, F22 | E6 Sleep & morning | Yes |
 | US-16 | As a student with occasional early lectures, I want the wake-time advisor to pull earlier only when an early class requires it and warn me if my wake time swings past 60 minutes, so that I notice social jetlag before it builds. | F8 | E6 Sleep & morning | Yes |
-| US-17 | As a groggy student opening PulsePlan for the first time in my morning wake window, I want a calm, read-only Morning Glance showing my first class with commute buffer and priority count, so that I do not face decisions during sleep inertia. | F8 | E6 Sleep & morning | Yes |
+| US-17 | As a groggy student opening Raquo for the first time in my morning wake window, I want a calm, read-only Morning Glance showing my first class with commute buffer and priority count, so that I do not face decisions during sleep inertia. | F8 | E6 Sleep & morning | Yes |
 | US-18 | As a student juggling multiple deadlines, I want a silent 72-hour feasibility check running in a Web Worker that shows one calm banner only when my next 48-72 hours are overbooked, so that I spot deadline cliffs early without freezing the UI. | F6, F13, F19 | E7 Feasibility & calibration | Yes |
 | US-19 | As a student who regularly underestimates homework time, I want each course's task durations to calibrate automatically via an EMA multiplier from my actual logged minutes, so that future gap fits get more accurate. | F5 | E7 Feasibility & calibration | Yes |
 | US-20 | As a student winding down for bed, I want a 2-minute Nightly Reset that shows today's completed count, lets me roll or shrink unfinished tasks, and records a 1-tap reflection without streaks or guilt, so that I close the day calmly. | F1, F7 | E8 Reflection | Yes |
@@ -126,9 +126,9 @@ Sizes use focused engineering effort: `S` is roughly 2 dev-days, `M` is roughly 
 | SEC-02 | As a privacy-conscious student, I want production builds to keep task titles, course names, and reflections out of console logs and make zero outbound network requests after initial asset caching, so that my personal routine never leaks off-device. | F13, F20, F24 | E10 Privacy & security | Yes |
 | SEC-03 | As a privacy-conscious student, I want a two-step Erase All Data control in Settings that wipes IndexedDB (Dexie), `localStorage`, and Service Worker caches, so that I can remove all traces of my data at any time. | F20 | E10 Privacy & security | Yes |
 | SEC-04 | As a privacy-conscious student, I want to export all of my local tasks, schedule blocks, and reflections as a schema-versioned JSON backup and restore from that file, so that I own my data and can recover if Safari clears browser storage. | F18, F20, F24 | E10 Privacy & security | Yes |
-| SEC-05 | As a privacy-conscious student studying in classrooms or libraries, I want Classroom Privacy Mode ON by default with a generic browser tab title (`PulsePlan`), a 1-tap "Hide titles" toggle, and masked notification text, so that bystanders glancing at my screen do not read personal errands. | F21 | E10 Privacy & security | Yes |
+| SEC-05 | As a privacy-conscious student studying in classrooms or libraries, I want Classroom Privacy Mode ON by default with a generic browser tab title (`Raquo`), a 1-tap "Hide titles" toggle, and masked notification text, so that bystanders glancing at my screen do not read personal errands. | F21 | E10 Privacy & security | Yes |
 | SEC-06 | As a privacy-conscious student, I want browser permissions and Home Screen install prompts shown only at the right moment with plain explanations and working fallbacks, so that the app never nags me on first visit. | F22 | E10 Privacy & security | Yes |
-| SEC-07 | As a privacy-conscious student opening PulsePlan online, I want a hosted `/privacy` policy and in-app RA 10173 notice explaining browser-local storage, Safari 7-day eviction vs. Home Screen persistence, export/erase rights, and beta consent, so that I know how my data is handled before using it. | F20, F23 | E11 Ship readiness | Yes |
+| SEC-07 | As a privacy-conscious student opening Raquo online, I want a hosted `/privacy` policy and in-app RA 10173 notice explaining browser-local storage, Safari 7-day eviction vs. Home Screen persistence, export/erase rights, and beta consent, so that I know how my data is handled before using it. | F20, F23 | E11 Ship readiness | Yes |
 | SEC-08 | As a privacy-conscious student using the public PWA or personal `.ipa`, I want production releases audited against OWASP ASVS L1 (HTTP headers, zero DOM-XSS sinks, self-hosted fonts, clean `npm audit`) and a secret-free GitHub Actions unsigned `.ipa` workflow, so that releases avoid preventable vulnerabilities. | F23, F24 | E11 Ship readiness | Yes |
 
 ### Engineering and discovery enablers
@@ -138,11 +138,11 @@ Sizes use focused engineering effort: `S` is roughly 2 dev-days, `M` is roughly 
 | EN-01 | As the solo developer, I want to scaffold the Vite + React + strict TypeScript + `vite-plugin-pwa` project with Vitest engine tests and write `ADR-001` recording the $0 PWA-first + Capacitor unsigned `.ipa` decision, so that development starts on Linux with instant browser and phone testing. | F12, F13, P5 | E0 Foundations | Yes |
 | EN-02 | As the solo developer, I want GitHub repository setup, branch ruleset on `main`, CI (`ESLint`, `tsc --noEmit`, Vitest, `npm audit`, secret scan, PWA production build check), and `.github/PULL_REQUEST_TEMPLATE.md`, so that every PR is verified before merge. | F24 | E0 Foundations | Yes |
 | EN-03 | As the solo developer, I want the offline IndexedDB (`Dexie.js`) 9-table schema and 4 compound indexes from blueprint Section 6, versioned migrations with backup-before-upgrade safety, UTC ISO-8601 handling, and a weekly-to-dated 72h fixed-block expander, so that all three algorithm layers share clean data contracts. | F13, B1, P5 | E0 Foundations | Yes |
-| EN-04 | As the solo developer, I want a Capacitor iOS wrapper and a GitHub Actions `macos-latest` workflow that builds an unsigned `.ipa` (`CODE_SIGNING_ALLOWED=NO`) for sideloading via SideStore/AltStore/Sideloadly onto my iPhone for $0, so that I can daily-drive PulsePlan natively alongside the public PWA. | F12, P4, P5, A3 | E0 Foundations | Yes |
+| EN-04 | As the solo developer, I want a Capacitor iOS wrapper and a GitHub Actions `macos-latest` workflow that builds an unsigned `.ipa` (`CODE_SIGNING_ALLOWED=NO`) for sideloading via SideStore/AltStore/Sideloadly onto my iPhone for $0, so that I can daily-drive Raquo natively alongside the public PWA. | F12, P4, P5, A3 | E0 Foundations | Yes |
 | EN-05 | As the solo developer, I want a lightweight STRIDE threat model and data inventory covering IndexedDB, DOM-XSS and `.ics` parsing, HTTP CSP headers, third-party asset leakage, and Capacitor WebView/sideloaded `.ipa` boundaries, so that security controls are documented before coding storage or parsers. | F20, F24, F25 | E0 Foundations | Yes |
 | EN-06 | As the solo developer, I want to interview 3-5 college students across Android and iPhone about study triage, Clock-app wake handoffs, offline PWA usage, and privacy expectations, so that core assumptions rest on real student feedback. | A1, A2, A3, A4, A5 | E0 Foundations | Yes |
 | EN-07 | As the solo developer, I want opt-in error reporting with strict PII scrubbing (OFF by default, keeping CSP `connect-src 'none'` when OFF), so that beta issues can be diagnosed without collecting task titles or user routines. | F20, F23 | E11 Ship readiness | Yes |
-| EN-08 | As the solo developer, I want a web and mobile PWA accessibility pass covering WCAG AA contrast, keyboard navigation, ARIA labels, `>= 44px` touch targets, and 200% browser zoom/text scaling, so that PulsePlan works cleanly across phones and laptops. | F11, F23 | E11 Ship readiness | Yes |
+| EN-08 | As the solo developer, I want a web and mobile PWA accessibility pass covering WCAG AA contrast, keyboard navigation, ARIA labels, `>= 44px` touch targets, and 200% browser zoom/text scaling, so that Raquo works cleanly across phones and laptops. | F11, F23 | E11 Ship readiness | Yes |
 
 ### Epics and how we split them
 
@@ -200,7 +200,7 @@ Acceptance criteria:
 
 Scenario 1: Normal case
 ```gherkin
-Given a new student opens PulsePlan for the first time
+Given a new student opens Raquo for the first time
 When they accept the prefilled bedtime "23:30" and wake window "07:00-07:45" and tap "Continue"
 Then user_settings stores target_bedtime="23:30", anchor_wake_earliest="07:00", anchor_wake_latest="07:45", and advances to Step 2
 ```
@@ -423,7 +423,7 @@ Then remaining_minutes decreases by 20, actual_minutes increases by 20, and a "p
 Scenario 2: Unhappy path
 ```gherkin
 Given a student started a focus session on "Essay Outline" 23 minutes ago and the OS killed the app process
-When the student reopens PulsePlan
+When the student reopens Raquo
 Then the app prompts "You focused on Essay Outline for 23m. Log it?" so elapsed focus time is not silently lost
 ```
 
@@ -501,7 +501,7 @@ Acceptance criteria:
 
 Acceptance criteria:
 
-- [ ] Opening PulsePlan for the first time inside the student's morning wake window opens a read-only Morning Glance screen respecting sleep inertia (`F8`).
+- [ ] Opening Raquo for the first time inside the student's morning wake window opens a read-only Morning Glance screen respecting sleep inertia (`F8`).
 - [ ] The screen displays only today's first active class with commute buffer (default `25` minutes), the numeric count of today's top priorities (never an expandable task wall), and one button: `I'm ready - Start my day`.
 - [ ] Tapping `I'm ready - Start my day` opens the interactive Now screen (`US-06`, `US-07`) and records that Morning Glance was shown today so subsequent opens go straight to Now.
 - [ ] (unhappy) When no active fixed classes are scheduled for today, the first-class slot displays "No classes today" instead of a blank or broken time block.
@@ -509,14 +509,14 @@ Acceptance criteria:
 Scenario 1: Normal case
 ```gherkin
 Given today's first active class is "CS201" at 08:30, default_commute_mins is 25, and 3 tasks are due within 48 hours
-When the student opens PulsePlan for the first time at 07:20
+When the student opens Raquo for the first time at 07:20
 Then Morning Glance opens showing "First class: CS201 at 08:30 (leave by 08:05)", "3 priorities today", and one CTA "I'm ready - Start my day"
 ```
 
 Scenario 2: Unhappy path
 ```gherkin
 Given it is Sunday and the student has zero active class blocks scheduled today
-When the student opens PulsePlan for the first time in their morning wake window
+When the student opens Raquo for the first time in their morning wake window
 Then Morning Glance shows "No classes today" alongside the priority count and the "I'm ready - Start my day" CTA
 ```
 
@@ -584,7 +584,7 @@ Then "Write lab report" updates to 15m remaining, a "shrunk" task_events row is 
 Scenario 2: Unhappy path
 ```gherkin
 Given the student closes the app at 23:00 without opening Nightly Reset
-When they open PulsePlan the next morning
+When they open Raquo the next morning
 Then no missed-reset warning or broken-streak notice is shown and yesterday's unfinished tasks remain open in the pool
 ```
 
@@ -661,7 +661,7 @@ Then Content-Security-Policy enforces connect-src 'none' (with opt-in error repo
 
 Scenario 2: Unhappy path
 ```gherkin
-Given a student uses PulsePlan inside a regular Safari tab where navigator.storage.persist() returns false
+Given a student uses Raquo inside a regular Safari tab where navigator.storage.persist() returns false
 When they finish their first focus block
 Then the app displays a calm, dismissible note recommending "Add to Home Screen" or exporting a JSON backup (SEC-04) and continues working normally
 ```
@@ -729,7 +729,7 @@ Then all 8 tasks and 4 fixed blocks are restored atomically and appear on the No
 
 Scenario 2: Unhappy path
 ```gherkin
-Given a student already has 5 active tasks stored in PulsePlan
+Given a student already has 5 active tasks stored in Raquo
 When they select a malformed JSON file in "Restore Backup (JSON)"
 Then the import fails with "Invalid backup file; no data was changed" and all 5 existing tasks remain intact
 ```
@@ -738,7 +738,7 @@ Then the import fails with "Invalid backup file; no data was changed" and all 5 
 
 Acceptance criteria:
 
-- [ ] `Classroom Privacy Mode` defaults to ON for browser tab titles (`PulsePlan` only, never showing the active task title in `<title>`) and any optional local notification text (`Next: study block (35m)` or `Next: errand (15m)`).
+- [ ] `Classroom Privacy Mode` defaults to ON for browser tab titles (`Raquo` only, never showing the active task title in `<title>`) and any optional local notification text (`Next: study block (35m)` or `Next: errand (15m)`).
 - [ ] The Now and Backlog headers include a 1-tap `Hide titles` eye toggle that masks sensitive task and errand titles on screen in crowded classrooms or libraries while keeping duration, energy, and Start/Done controls usable.
 - [ ] Students can reveal titles with one tap or turn off masked notifications in Settings.
 - [ ] (unhappy) When a student creates an errand titled "Pick up prescription" with Classroom Privacy Mode ON and enables `Hide titles`, zero characters of "Pick up prescription" appear in the browser tab title, visible card header, or optional notification preview.
@@ -747,7 +747,7 @@ Scenario 1: Normal case
 ```gherkin
 Given Classroom Privacy Mode is at its default ON setting and the student starts a 35m focus session on "CS201 Exam Prep"
 When the student inspects the browser tab title and optional session notification
-Then the tab reads "PulsePlan" and the notification reads "Study block (35m)" without exposing "CS201 Exam Prep"
+Then the tab reads "Raquo" and the notification reads "Study block (35m)" without exposing "CS201 Exam Prep"
 ```
 
 Scenario 2: Unhappy path
@@ -768,7 +768,7 @@ Acceptance criteria:
 
 Scenario 1: Normal case
 ```gherkin
-Given a student visits the PulsePlan PWA URL for the first time and completes Steps 1 and 2 of onboarding
+Given a student visits the Raquo PWA URL for the first time and completes Steps 1 and 2 of onboarding
 When they land on the Now screen
 Then zero browser permission dialogs or blocking install modals have appeared
 ```
@@ -776,7 +776,7 @@ Then zero browser permission dialogs or blocking install modals have appeared
 Scenario 2: Unhappy path
 ```gherkin
 Given a student dismisses the "Add to Home Screen" banner after their first focus block
-When they reload PulsePlan on later sessions
+When they reload Raquo on later sessions
 Then the install banner stays hidden and installation instructions remain available in Settings
 ```
 
@@ -898,15 +898,15 @@ Then the prior data remains intact with zero silent wipe and the app presents a 
 Acceptance criteria:
 
 - [ ] Capacitor (`@capacitor/core`, `@capacitor/ios`) wraps the built Vite PWA (`dist/`) into an `ios/` Xcode project without breaking standard web PWA builds.
-- [ ] A GitHub Actions workflow on `macos-latest` runs `npx cap sync ios`, compiles an archive with `CODE_SIGNING_ALLOWED=NO CODE_SIGNING_ROOT="" CODE_SIGNING_REQUIRED=NO`, packages `Payload/App.app` into `PulsePlan-unsigned.ipa`, and uploads it as a downloadable workflow artifact ($0 cost, zero Apple credentials in Git).
-- [ ] The resulting `PulsePlan-unsigned.ipa` sideloads cleanly onto `sire`'s physical iPhone via SideStore, AltStore, or Sideloadly and passes offline triage, focus timer, and backup export checks.
+- [ ] A GitHub Actions workflow on `macos-latest` runs `npx cap sync ios`, compiles an archive with `CODE_SIGNING_ALLOWED=NO CODE_SIGNING_ROOT="" CODE_SIGNING_REQUIRED=NO`, packages `Payload/App.app` into `Raquo-unsigned.ipa`, and uploads it as a downloadable workflow artifact ($0 cost, zero Apple credentials in Git).
+- [ ] The resulting `Raquo-unsigned.ipa` sideloads cleanly onto `sire`'s physical iPhone via SideStore, AltStore, or Sideloadly and passes offline triage, focus timer, and backup export checks.
 - [ ] (unhappy) When a Capacitor plugin or Xcode version mismatch breaks the `macos-latest` archive step, the workflow fails cleanly with build logs without affecting public PWA deployments.
 
 Scenario 1: Normal case
 ```gherkin
 Given the Vite PWA builds cleanly and the Capacitor ios project is synced
 When the developer triggers the GitHub Actions Build Unsigned IPA workflow on macos-latest
-Then the workflow produces PulsePlan-unsigned.ipa with zero committed signing secrets and the file installs and runs offline on sire's iPhone via sideloading
+Then the workflow produces Raquo-unsigned.ipa with zero committed signing secrets and the file installs and runs offline on sire's iPhone via sideloading
 ```
 
 Scenario 2: Unhappy path
@@ -996,14 +996,14 @@ Acceptance criteria:
 
 ### Use-case diagram
 
-The diagram below defines the system boundary for the PulsePlan offline-first PWA (and personal sideloaded Capacitor `.ipa`), mapping the student and the browser Service Worker / IndexedDB runtime to the primary flows.
+The diagram below defines the system boundary for the Raquo offline-first PWA (and personal sideloaded Capacitor `.ipa`), mapping the student and the browser Service Worker / IndexedDB runtime to the primary flows.
 
 ```mermaid
 flowchart LR
     Student["Student"]
     SW["Browser Service Worker and IndexedDB storage"]
 
-    subgraph PulsePlan["PulsePlan offline PWA and personal Capacitor .ipa"]
+    subgraph Raquo["Raquo offline PWA and personal Capacitor .ipa"]
         UC1(["Check in energy and context"])
         UC2(["View up to 3 Now cards"])
         UC3(["Start focus timer"])
@@ -1032,7 +1032,7 @@ flowchart LR
 | Primary actor | College student |
 | Supporting actor | Browser Service Worker and IndexedDB (Dexie) local storage |
 | Precondition | 1. The student has completed progressive onboarding (`onboarding_completed = 1`) with sleep anchors saved.<br>2. At least one open task exists in local IndexedDB (`status = 'open'`).<br>3. The student is between scheduled fixed blocks or before `target_bedtime`. |
-| Main success scenario | 1. Student opens the installed PulsePlan PWA (or personal sideloaded `.ipa`) between classes.<br>2. Layer 1 expands today's `fixed_blocks` with `block_exceptions` and computes the active free gap (for example, `45m free until CS215`).<br>3. Student taps current energy (`Medium`) and context (`Campus` or `Laptop`); the app logs a `triage_sessions` row.<br>4. Layer 2 evaluates JITAI guardrails, filters incompatible or snoozed tasks, scores remaining candidates using `T = min(remaining, gap) / max(remaining, gap)`, and renders up to 3 swipeable cards within 200 ms.<br>5. Student reviews Card 1, reads its `First 2-Minute Action`, and taps `Start`.<br>6. The Focus Timer persists a UTC start timestamp in IndexedDB and runs a distraction-free countdown.<br>7. When the student finishes or stops early, they tap `Mark Done` or `Log Partial Progress`; the app subtracts logged minutes, writes a `task_events` row, and updates the course's `ema_time_multiplier` when completed.<br>8. If cumulative `continuous_high_focus_mins >= 45`, Layer 2 injects a `10-15m Recovery Break` as Card 1 on return to the Now screen. |
+| Main success scenario | 1. Student opens the installed Raquo PWA (or personal sideloaded `.ipa`) between classes.<br>2. Layer 1 expands today's `fixed_blocks` with `block_exceptions` and computes the active free gap (for example, `45m free until CS215`).<br>3. Student taps current energy (`Medium`) and context (`Campus` or `Laptop`); the app logs a `triage_sessions` row.<br>4. Layer 2 evaluates JITAI guardrails, filters incompatible or snoozed tasks, scores remaining candidates using `T = min(remaining, gap) / max(remaining, gap)`, and renders up to 3 swipeable cards within 200 ms.<br>5. Student reviews Card 1, reads its `First 2-Minute Action`, and taps `Start`.<br>6. The Focus Timer persists a UTC start timestamp in IndexedDB and runs a distraction-free countdown.<br>7. When the student finishes or stops early, they tap `Mark Done` or `Log Partial Progress`; the app subtracts logged minutes, writes a `task_events` row, and updates the course's `ema_time_multiplier` when completed.<br>8. If cumulative `continuous_high_focus_mins >= 45`, Layer 2 injects a `10-15m Recovery Break` as Card 1 on return to the Now screen. |
 | Extensions | **1a. Current time is within 60 minutes of `target_bedtime`:**<br>1. Layer 2 suppresses all `high` energy study cards.<br>2. The Now screen displays the `Nightly Reset` card at position 1 so the student can close the day without late-night cramming.<br>**2a. Professor cancels or delays the next class:**<br>1. Student taps the class pill on the Now screen and selects `Class Canceled` or `Moved / Delayed`.<br>2. The app writes a `block_exceptions` row for today and recomputes the free gap and 3-card deck within 1 second.<br>**3a. Zero tasks match the selected energy, context, or gap:**<br>1. The Now screen renders one calm empty card ("Nothing fits this gap right now") with a `+` Quick Capture button and zero red warnings.<br>**5a. Browser tab or OS terminates the app mid-session while backgrounded:**<br>1. On relaunch, the Focus Timer reads the persisted UTC start timestamp from IndexedDB.<br>2. The app prompts "You focused on [Title] for [N]m. Log it?" so partial progress and EMA calibration stay intact. |
 | Postcondition | Logged focus minutes are saved in `tasks` and `task_events`, the course EMA multiplier reflects real work time (when eligible), and the Now screen updates to either a recovery break or the next best move. |
 | Stories covered | `US-06` (check-in and gap badge), `US-07` (3-card Now deck), `US-08` (bedtime and recovery guardrails), `US-10` (Start/Done/Not Now actions), `US-11` (Focus Timer and partial progress), `US-12` (class canceled/moved), `US-19` (EMA calibration). |

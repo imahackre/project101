@@ -7,11 +7,11 @@
 
 ## Context
 
-PulsePlan is being built solo on a Linux workstation by a computer science student who owns a physical iPhone and wants to publish the app to classmates across iPhone, Android, and laptops at $0 cost. The app must run offline in campus Wi-Fi dead zones, keep all personal schedules and task titles off third-party servers, and keep maintenance small enough for one developer alongside coursework.
+Raquo is being built solo on a Linux workstation by a computer science student who owns a physical iPhone and wants to publish the app to classmates across iPhone, Android, and laptops at $0 cost. The app must run offline in campus Wi-Fi dead zones, keep all personal schedules and task titles off third-party servers, and keep maintenance small enough for one developer alongside coursework.
 
 ## Decision
 
-Build PulsePlan as an offline-first Progressive Web App using **Vite + React + strict TypeScript + `vite-plugin-pwa`**, storing all 9 blueprint tables in **IndexedDB via Dexie.js** (`EN-03`), with all three algorithm layers in pure, UI-free TypeScript modules tested locally on Linux via **Vitest**.
+Build Raquo as an offline-first Progressive Web App using **Vite + React + strict TypeScript + `vite-plugin-pwa`**, storing all 9 blueprint tables in **IndexedDB via Dexie.js** (`EN-03`), with all three algorithm layers in pure, UI-free TypeScript modules tested locally on Linux via **Vitest**.
 
 For public distribution, deploy the static PWA to free HTTPS hosting (Cloudflare Pages, Vercel, or Netlify) that supports strict HTTP security headers (`Content-Security-Policy` with `connect-src 'none'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`).
 

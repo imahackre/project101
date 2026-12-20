@@ -1,7 +1,7 @@
-# Solo working agreement: PulsePlan
+# Solo working agreement: Raquo
 
 - Owner: sire (GitHub username: imahackre)
-- Project title: PulsePlan (working title) - Offline-First Student Life & Study Triage PWA (+ Personal Sideloaded iOS `.ipa`)
+- Project title: Raquo - Offline-First Student Life & Study Triage PWA (+ Personal Sideloaded iOS `.ipa`)
 - Workflow mode: Solo Continuous Kanban + GitHub Milestones (no Scrum sprint planning)
 - Effective date: 2026-12-21
 - Linked specs: `pulseplan_v2_blueprint.md`, `product_backlog.md`
@@ -32,14 +32,14 @@ All implementation work in this repository follows the $0 stack recorded in `pro
 | Pure algorithm core | Layer 1 Gap Finder, Layer 2 JITAI + Triage (`T = min(remaining, gap) / max(remaining, gap)`), Layer 3a 72h CSP (Web Worker, 30 ms / 10,000-node budget + EDF fallback), and Layer 3b EMA calibrator live in pure, UI-free TypeScript modules tested locally on Linux via Vitest |
 | Local storage | On-device IndexedDB via `Dexie.js` (all 9 blueprint tables and 4 compound indexes, UTC ISO-8601 timestamps, versioned migrations with pre-upgrade backup recovery per `NFR-08`, plus mandatory JSON export and restore in `SEC-04`) |
 | Public PWA publishing ($0) | Free static HTTPS hosting (Cloudflare Pages, Vercel, or Netlify) enforcing strict HTTP security headers (`Content-Security-Policy` with `connect-src 'none'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`) and self-hosted fonts/assets so classmates on iPhone, Android, and laptops can install for free |
-| Personal iOS `.ipa` ($0) | Capacitor (`@capacitor/core`, `@capacitor/ios`) wrapping `dist/` into `ios/`, compiled via GitHub Actions `macos-latest` with `CODE_SIGNING_ALLOWED=NO` into `PulsePlan-unsigned.ipa` for personal sideloading via SideStore, AltStore, or Sideloadly (zero Apple IDs or signing certificates committed to Git) |
+| Personal iOS `.ipa` ($0) | Capacitor (`@capacitor/core`, `@capacitor/ios`) wrapping `dist/` into `ios/`, compiled via GitHub Actions `macos-latest` with `CODE_SIGNING_ALLOWED=NO` into `Raquo-unsigned.ipa` for personal sideloading via SideStore, AltStore, or Sideloadly (zero Apple IDs or signing certificates committed to Git) |
 | Deferred out of v1 | Native OS wake alarms (`AlarmKit` / `AlarmManager`), native Home/Lock Screen widgets (`US-21`, blocked by stripped App Groups on free Apple IDs), paid App Store / Google Play store releases (`Rank 42`), and Cloud Sync (`Rank 43`) |
 
 ---
 
 ## 3. Cadence and flow (why Kanban replaces sprints)
 
-Solo development does not use Scrum Sprint Planning, daily stand-ups, recorded review meetings, or Scrum Master reports. Formal sprint ceremonies exist to keep multiple developers synchronized; working alone, they add paperwork and create rigid two-week deadlines that clash with CS exam weeks, recreating the exact guilt loop PulsePlan is built to stop (`F1`, `NFR-10`).
+Solo development does not use Scrum Sprint Planning, daily stand-ups, recorded review meetings, or Scrum Master reports. Formal sprint ceremonies exist to keep multiple developers synchronized; working alone, they add paperwork and create rigid two-week deadlines that clash with CS exam weeks, recreating the exact guilt loop Raquo is built to stop (`F1`, `NFR-10`).
 
 Instead, the repository runs **Continuous Kanban** organized into three **$0 GitHub Milestones**:
 
@@ -53,7 +53,7 @@ Instead, the repository runs **Continuous Kanban** organized into three **$0 Git
 
 1. Review the PRs merged into `main` over the past week.
 2. Check next week's CS assignments and exams, then queue only 1-2 stories in `Ready`. Zero stories closed during an exam week is normal and carries zero penalty.
-3. Log any architecture change, scope cut, or discovery finding in the Obsidian vault (`[[PulsePlan]]`).
+3. Log any architecture change, scope cut, or discovery finding in the Obsidian vault (`[[Raquo]]`).
 
 ### Anti-stall rule
 

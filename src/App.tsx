@@ -5,9 +5,9 @@ export function App() {
 
   return (
     <main className="app-shell">
-      <section className="status-card" aria-label="PulsePlan offline status">
+      <section className="status-card" aria-label="Raquo offline status">
         <span className="badge">Milestone R1 - Offline PWA Ready</span>
-        <h1>PulsePlan</h1>
+        <h1>Raquo</h1>
         <p>
           Calm, offline-first study and life triage for college students. All scheduling runs
           locally in your browser with zero account wall.
