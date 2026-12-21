@@ -4,11 +4,12 @@ import { FocusRecoveryPrompt } from './components/FocusRecoveryPrompt';
 import { FocusTimer } from './components/FocusTimer';
 import { NowDeck } from './components/NowDeck';
 import { QuickCaptureSheet } from './components/QuickCaptureSheet';
+import { SleepAnchorSetup } from './components/SleepAnchorSetup';
 import { SnoozedBacklog } from './components/SnoozedBacklog';
 import { UndoSnackbar } from './components/UndoSnackbar';
 import { WeeklySchedule } from './components/WeeklySchedule';
 import { createCourse, listCourses, type CourseDraft } from './db/courses';
-import { db, ensureUserSettings } from './db/database';
+import { db } from './db/database';
 import {
   listFixedBlocks, removeFixedBlock, saveFixedBlock, toggleFixedBlockActive, type FixedBlockDraft,
 } from './db/fixedBlocks';
@@ -25,12 +26,14 @@ import { getLatestTriageSession, recordTriageSession } from './db/triageSessions
 import type {
   BinaryFlag, BlockException, ContextTag, Course, EnergyLevel, FixedBlock, Task, UserSettings,
 } from './db/types';
+import { getUserSettings, saveSleepAnchors } from './db/userSettings';
 import { computeCurrentGapBadge } from './engine/checkin';
 import {
   clearActiveFocusSession, computeElapsedFocusMinutes, createActiveFocusSession, pauseFocusSession,
   resumeFocusSession, saveActiveFocusSession, type ActiveFocusSession,
 } from './engine/focusTimer';
 import { computeTodayFreeGaps } from './engine/gaps';
+import type { SleepAnchorDraft } from './engine/sleepAnchors';
 import { getDeviceTimeZone, nowUtcIso, toLocalParts, type UtcIso } from './engine/time';
 import { rankNowCards, type NowCard } from './engine/triage';
 
@@ -73,6 +76,8 @@ export function App() {
   const [contextTag, setContextTag] = useState<ContextTag>('campus');
   const [manualOverride, setManualOverride] = useState<number | null>(null);
   const [captureOpen, setCaptureOpen] = useState(false);
+  const [sleepSetupDone, setSleepSetupDone] = useState(false);
+  const [sleepEditorOpen, setSleepEditorOpen] = useState(false);
   const [nowIso, setNowIso] = useState<string>(() => nowUtcIso());
 
   useEffect(() => {
@@ -86,7 +91,7 @@ export function App() {
       }
       const bootNow = nowUtcIso();
       const [userSettings, savedBlocks, savedExceptions, savedCourses, openTasks, savedSnoozed, latestSession, interrupted] = await Promise.all([
-        ensureUserSettings(db), listFixedBlocks(db), db.block_exceptions.toArray(),
+        getUserSettings(db), listFixedBlocks(db), db.block_exceptions.toArray(),
         listCourses(db), listEligibleOpenTasks(db, bootNow), listSnoozedOpenTasks(db, bootNow),
         getLatestTriageSession(db), detectInterruptedFocusSession(db, { nowIso: bootNow }),
       ]);
@@ -369,6 +374,16 @@ export function App() {
     return created;
   }
 
+  async function handleSaveSleepAnchors(draft: SleepAnchorDraft) {
+    const res = await saveSleepAnchors(db, draft);
+    setSettings(res.settings);
+    setSleepSetupDone(true);
+    setSleepEditorOpen(false);
+    setStartedNotice(
+      `Sleep anchors saved (${res.settings.target_bedtime} bedtime \u00b7 ${res.settings.anchor_wake_earliest}-${res.settings.anchor_wake_latest} wake).`,
+    );
+  }
+
   const courseById = useMemo(() => new Map(courses.map((c) => [c.id, c])), [courses]);
 
   if (recovery) {
@@ -401,6 +416,17 @@ export function App() {
     );
   }
 
+  const sleepAnchorDraft: SleepAnchorDraft | null = settings ? {
+    target_bedtime: settings.target_bedtime,
+    anchor_wake_earliest: settings.anchor_wake_earliest,
+    anchor_wake_latest: settings.anchor_wake_latest,
+    default_commute_mins: settings.default_commute_mins,
+  } : null;
+
+  if (settings && sleepAnchorDraft && settings.onboarding_completed === 0 && !sleepSetupDone && !interruptedFocus) {
+    return <SleepAnchorSetup mode="onboarding" initial={sleepAnchorDraft} onSave={handleSaveSleepAnchors} />;
+  }
+
   return (
     <main className="app-shell">
       <header className="header-row app-topbar">
@@ -430,7 +456,14 @@ export function App() {
         busyTaskId={busyTaskId} onUnsnooze={handleUnsnooze}
       />
       <section className="status-card" aria-label="Today's free gaps">
-        <h1>Today&apos;s free windows</h1>
+        <div className="header-row">
+          <h1>Today&apos;s free windows</h1>
+          {settings && (
+            <button className="btn-ghost" type="button" onClick={() => setSleepEditorOpen(true)}>
+              Sleep anchors
+            </button>
+          )}
+        </div>
         {today && settings ? (
           <>
             <p aria-live="polite">
@@ -461,6 +494,12 @@ export function App() {
         <FocusRecoveryPrompt
           prompt={interruptedFocus} busy={focusBusy}
           onLog={() => { void handleLogInterrupted(); }} onDiscard={handleDiscardInterrupted}
+        />
+      )}
+      {sleepEditorOpen && sleepAnchorDraft && (
+        <SleepAnchorSetup
+          mode="edit" initial={sleepAnchorDraft}
+          onSave={handleSaveSleepAnchors} onClose={() => setSleepEditorOpen(false)}
         />
       )}
     </main>
