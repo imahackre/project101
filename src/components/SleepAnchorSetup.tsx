@@ -8,10 +8,11 @@ interface SleepAnchorSetupProps {
   mode: 'onboarding' | 'edit';
   initial: SleepAnchorDraft;
   onSave: (draft: SleepAnchorDraft) => Promise<void>;
+  onOpenRestore?: () => void;
   onClose?: () => void;
 }
 
-export function SleepAnchorSetup({ mode, initial, onSave, onClose }: SleepAnchorSetupProps) {
+export function SleepAnchorSetup({ mode, initial, onSave, onOpenRestore, onClose }: SleepAnchorSetupProps) {
   const [targetBedtime, setTargetBedtime] = useState(initial.target_bedtime);
   const [wakeEarliest, setWakeEarliest] = useState(initial.anchor_wake_earliest);
   const [wakeLatest, setWakeLatest] = useState(initial.anchor_wake_latest);
@@ -115,6 +116,11 @@ export function SleepAnchorSetup({ mode, initial, onSave, onClose }: SleepAnchor
           <button className="btn-primary" type="submit" disabled={saving}>
             {mode === 'onboarding' ? 'Continue' : 'Save anchors'}
           </button>
+          {mode === 'onboarding' && onOpenRestore && (
+            <button className="btn-ghost" type="button" disabled={saving} onClick={onOpenRestore}>
+              Restore Backup (JSON)
+            </button>
+          )}
           {mode === 'edit' && (
             <button className="btn-ghost" type="button" onClick={onClose}>Cancel</button>
           )}
