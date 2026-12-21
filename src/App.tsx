@@ -3,6 +3,7 @@ import { CheckInBar } from './components/CheckInBar';
 import { FocusRecoveryPrompt } from './components/FocusRecoveryPrompt';
 import { FocusTimer } from './components/FocusTimer';
 import { NowDeck } from './components/NowDeck';
+import { OnboardingContextStep } from './components/OnboardingContextStep';
 import { QuickCaptureSheet } from './components/QuickCaptureSheet';
 import { SleepAnchorSetup } from './components/SleepAnchorSetup';
 import { SnoozedBacklog } from './components/SnoozedBacklog';
@@ -16,6 +17,9 @@ import {
 import {
   completeFocusSession, detectInterruptedFocusSession, logPartialFocusProgress, type InterruptedFocusPrompt,
 } from './db/focusSessions';
+import {
+  completeOnboardingContext, hasCompletedFirstFocusBlock, type OnboardingContextInput,
+} from './db/onboarding';
 import { openWithMigrationRecovery } from './db/recovery';
 import {
   UNDO_WINDOW_MS, completeTask, listSnoozedOpenTasks, snoozeTask, startTaskAction,
@@ -78,6 +82,8 @@ export function App() {
   const [captureOpen, setCaptureOpen] = useState(false);
   const [sleepSetupDone, setSleepSetupDone] = useState(false);
   const [sleepEditorOpen, setSleepEditorOpen] = useState(false);
+  const [firstFocusDone, setFirstFocusDone] = useState(false);
+  const [showFullSchedule, setShowFullSchedule] = useState(false);
   const [nowIso, setNowIso] = useState<string>(() => nowUtcIso());
 
   useEffect(() => {
@@ -90,10 +96,10 @@ export function App() {
         return;
       }
       const bootNow = nowUtcIso();
-      const [userSettings, savedBlocks, savedExceptions, savedCourses, openTasks, savedSnoozed, latestSession, interrupted] = await Promise.all([
+      const [userSettings, savedBlocks, savedExceptions, savedCourses, openTasks, savedSnoozed, latestSession, interrupted, focusDone] = await Promise.all([
         getUserSettings(db), listFixedBlocks(db), db.block_exceptions.toArray(),
         listCourses(db), listEligibleOpenTasks(db, bootNow), listSnoozedOpenTasks(db, bootNow),
-        getLatestTriageSession(db), detectInterruptedFocusSession(db, { nowIso: bootNow }),
+        getLatestTriageSession(db), detectInterruptedFocusSession(db, { nowIso: bootNow }), hasCompletedFirstFocusBlock(db),
       ]);
       if (cancelled) return;
       setSettings(userSettings);
@@ -103,6 +109,7 @@ export function App() {
       setTasks(openTasks);
       setSnoozedTasks(savedSnoozed);
       setNowIso(bootNow);
+      setFirstFocusDone(focusDone);
       if (interrupted) setInterruptedFocus(interrupted);
       if (latestSession) {
         setLatestSessionId(latestSession.id);
@@ -247,6 +254,7 @@ export function App() {
       });
       clearActiveFocusSession();
       setActiveFocus(null);
+      setFirstFocusDone(true);
       setCourses(await listCourses(db));
       await refreshTaskPools(actionNow);
       setStartedNotice(`Marked "${res.task.title}" done (${elapsedMinutes}m focused).`);
@@ -264,6 +272,7 @@ export function App() {
       });
       clearActiveFocusSession();
       setActiveFocus(null);
+      setFirstFocusDone(true);
       await refreshTaskPools(actionNow);
       setStartedNotice(`Logged ${elapsedMinutes}m on "${res.task.title}" (${res.task.remaining_minutes}m remaining).`);
     } finally { setFocusBusy(false); }
@@ -295,6 +304,7 @@ export function App() {
       });
       clearActiveFocusSession();
       setInterruptedFocus(null);
+      setFirstFocusDone(true);
       await refreshTaskPools(actionNow);
       setStartedNotice(`Logged ${interruptedFocus.elapsedMinutes}m on "${res.task.title}" (${res.task.remaining_minutes}m remaining).`);
     } finally { setFocusBusy(false); }
@@ -384,6 +394,15 @@ export function App() {
     );
   }
 
+  async function handleCompleteOnboarding(input: Pick<OnboardingContextInput, 'nextClass' | 'tasks'>) {
+    const actionNow = nowUtcIso();
+    const res = await completeOnboardingContext(db, { ...input, timeZone, nowIso: actionNow });
+    setSettings(res.settings);
+    if (res.addedBlock) setBlocks(await listFixedBlocks(db));
+    await refreshTaskPools(actionNow);
+    setStartedNotice(null);
+  }
+
   const courseById = useMemo(() => new Map(courses.map((c) => [c.id, c])), [courses]);
 
   if (recovery) {
@@ -427,6 +446,16 @@ export function App() {
     return <SleepAnchorSetup mode="onboarding" initial={sleepAnchorDraft} onSave={handleSaveSleepAnchors} />;
   }
 
+  if (settings && settings.onboarding_completed === 0 && sleepSetupDone && !interruptedFocus) {
+    return (
+      <OnboardingContextStep
+        sleepSummary={`${settings.target_bedtime} bedtime \u00b7 ${settings.anchor_wake_earliest}-${settings.anchor_wake_latest} wake`}
+        onComplete={handleCompleteOnboarding}
+        onBack={() => setSleepSetupDone(false)}
+      />
+    );
+  }
+
   return (
     <main className="app-shell">
       <header className="header-row app-topbar">
@@ -447,7 +476,7 @@ export function App() {
       )}
       <NowDeck
         cards={nowCards} coursesById={courseById} nowIso={nowIso} timeZone={timeZone}
-        isUsableGap={gapBadge.isUsable} snoozedCount={snoozedTasks.length} busyTaskId={busyTaskId}
+        isUsableGap={gapBadge.isUsable} openTaskCount={tasks.length} snoozedCount={snoozedTasks.length} busyTaskId={busyTaskId}
         onOpenCapture={() => setCaptureOpen(true)} onStart={handleStart} onDone={handleDone}
         onNotNow={handleNotNow} onOpenSnoozed={handleOpenSnoozed}
       />
@@ -483,7 +512,19 @@ export function App() {
           </>
         ) : <p>Loading local schedule...</p>}
       </section>
-      <WeeklySchedule blocks={blocks} onSave={handleSave} onToggleActive={handleToggleActive} onDelete={handleDelete} />
+      {firstFocusDone || showFullSchedule ? (
+        <WeeklySchedule blocks={blocks} onSave={handleSave} onToggleActive={handleToggleActive} onDelete={handleDelete} />
+      ) : (
+        <section className="status-card" aria-label="Weekly schedule">
+          <div className="header-row">
+            <h2>Weekly schedule</h2>
+            <button className="btn-ghost" type="button" onClick={() => setShowFullSchedule(true)}>
+              Set up now
+            </button>
+          </div>
+          <p>Full weekly timetable setup unlocks right after your first focus block so you can get moving first.</p>
+        </section>
+      )}
       {captureOpen && (
         <QuickCaptureSheet courses={courses} onCreateTask={handleCreateTask} onCreateCourse={handleCreateCourse} onClose={() => setCaptureOpen(false)} />
       )}

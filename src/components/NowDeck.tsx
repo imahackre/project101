@@ -9,6 +9,7 @@ interface NowDeckProps {
   nowIso: string;
   timeZone: string;
   isUsableGap: boolean;
+  openTaskCount: number;
   snoozedCount: number;
   busyTaskId: number | null;
   onOpenCapture: () => void;
@@ -38,7 +39,7 @@ function formatDurationMeta(card: NowCard): string {
 }
 
 export function NowDeck({
-  cards, coursesById, nowIso, timeZone, isUsableGap, snoozedCount, busyTaskId,
+  cards, coursesById, nowIso, timeZone, isUsableGap, openTaskCount, snoozedCount, busyTaskId,
   onOpenCapture, onStart, onDone, onNotNow, onOpenSnoozed,
 }: NowDeckProps) {
   const trackRef = useRef<HTMLDivElement | null>(null);
@@ -67,6 +68,20 @@ export function NowDeck({
   }
 
   if (cards.length === 0) {
+    if (openTaskCount === 0 && snoozedCount === 0) {
+      return (
+        <section className="status-card now-empty-card" aria-label="Now recommendations">
+          <span className="badge">Now</span>
+          <h2>Add one thing on your mind</h2>
+          <p>Capture one study task or errand and Raquo will suggest your next realistic move for this window.</p>
+          <div className="row-actions">
+            <button className="btn-primary" type="button" onClick={onOpenCapture}>
+              + Add a task
+            </button>
+          </div>
+        </section>
+      );
+    }
     return (
       <section className="status-card now-empty-card" aria-label="Now recommendations">
         <span className="badge">Now</span>
