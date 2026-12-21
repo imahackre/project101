@@ -10,7 +10,7 @@ export type ContextTag = 'any' | 'phone' | 'laptop' | 'campus' | 'home';
 export type PriorityWeight = 'low' | 'medium' | 'high';
 export type TaskStatus = 'open' | 'done' | 'archived';
 export type TaskEventCategory = 'task' | 'break' | 'movement';
-export type TaskEventAction = 'started' | 'partial' | 'completed' | 'snoozed' | 'rolled_over' | 'shrunk';
+export type TaskEventAction = 'started' | 'partial' | 'completed' | 'snoozed' | 'rolled_over' | 'shrunk' | 'override';
 export type BlockerReason = 'on_track' | 'underestimated_time' | 'low_energy' | 'surprise_workload';
 
 export const TABLE_NAMES = [
