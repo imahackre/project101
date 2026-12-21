@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CheckInBar } from './components/CheckInBar';
+import { NowDeck } from './components/NowDeck';
 import { QuickCaptureSheet } from './components/QuickCaptureSheet';
 import { WeeklySchedule } from './components/WeeklySchedule';
 import { createCourse, listCourses, type CourseDraft } from './db/courses';
@@ -13,9 +14,10 @@ import { getLatestTriageSession, recordTriageSession } from './db/triageSessions
 import type {
   BinaryFlag, BlockException, ContextTag, Course, EnergyLevel, FixedBlock, Task, UserSettings,
 } from './db/types';
-import { computeCurrentGapBadge, filterTasksForCheckIn } from './engine/checkin';
+import { computeCurrentGapBadge } from './engine/checkin';
 import { computeTodayFreeGaps } from './engine/gaps';
 import { getDeviceTimeZone, nowUtcIso, toLocalParts } from './engine/time';
+import { rankNowCards } from './engine/triage';
 
 interface RecoveryState { errorName: string; recoveryJson: string | null; suggestedFilename: string | null }
 
@@ -88,9 +90,12 @@ export function App() {
     fixedBlocks: blocks, exceptions, manualOverrideMinutes: manualOverride,
   }), [settings, nowIso, timeZone, blocks, exceptions, manualOverride]);
 
-  const filteredTasks = useMemo(
-    () => filterTasksForCheckIn(tasks, { contextTag, isUsableGap: gapBadge.isUsable }),
-    [tasks, contextTag, gapBadge.isUsable],
+  const nowCards = useMemo(
+    () => rankNowCards({
+      tasks, courses, nowIso, energy, contextTag,
+      availableMinutes: gapBadge.effectiveMinutes, isUsableGap: gapBadge.isUsable,
+    }),
+    [tasks, courses, nowIso, energy, contextTag, gapBadge.effectiveMinutes, gapBadge.isUsable],
   );
 
   function logCheckIn(nextEnergy: EnergyLevel, nextContext: ContextTag, nextOverride: number | null) {
@@ -161,17 +166,21 @@ export function App() {
 
   return (
     <main className="app-shell">
+      <header className="header-row app-topbar">
+        <span className="badge">Raquo &raquo; Offline PWA</span>
+        <button className="btn-primary" type="button" aria-label="Open Quick Capture" onClick={() => setCaptureOpen(true)}>
+          + Quick Capture
+        </button>
+      </header>
       <CheckInBar
         energy={energy} contextTag={contextTag} gapBadge={gapBadge}
         onSelectEnergy={handleSelectEnergy} onSelectContext={handleSelectContext} onSetOverride={handleSetOverride}
       />
+      <NowDeck
+        cards={nowCards} coursesById={courseById} nowIso={nowIso} timeZone={timeZone}
+        isUsableGap={gapBadge.isUsable} onOpenCapture={() => setCaptureOpen(true)}
+      />
       <section className="status-card" aria-label="Today's free gaps">
-        <div className="header-row">
-          <span className="badge">Raquo &raquo; Offline PWA</span>
-          <button className="btn-primary" type="button" aria-label="Open Quick Capture" onClick={() => setCaptureOpen(true)}>
-            + Quick Capture
-          </button>
-        </div>
         <h1>Today&apos;s free windows</h1>
         {today && settings ? (
           <>
@@ -191,31 +200,6 @@ export function App() {
             )}
           </>
         ) : <p>Loading local schedule...</p>}
-      </section>
-      <section className="status-card" aria-label="Open candidate tasks">
-        <h2>Ready for triage ({filteredTasks.length})</h2>
-        {!gapBadge.isUsable && <p className="notice">Under 10m available - showing quick &lt;= 10m items only.</p>}
-        {filteredTasks.length === 0 ? <p className="empty-note">Nothing fits this check-in right now. Tap + Quick Capture or adjust filters.</p> : (
-          <div className="day-group">
-            {filteredTasks.map((t) => {
-              const course = t.course_id !== null ? courseById.get(t.course_id) : undefined;
-              return (
-                <div key={t.id} className="block-item">
-                  <div>
-                    <strong>
-                      {course && <span className="course-dot" style={{ backgroundColor: course.color_hex }} />}
-                      {course ? `${course.code}: ` : ''}{t.title}
-                    </strong>
-                    <p className="block-meta">
-                      {t.remaining_minutes}m &middot; {t.domain} &middot; {t.energy_level} &middot; {t.context_tag}{t.is_heavy === 1 ? ' \u00b7 heavy' : ''}
-                    </p>
-                    {t.first_tiny_step && <p className="block-meta">First 2m: {t.first_tiny_step}</p>}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
       </section>
       <WeeklySchedule blocks={blocks} onSave={handleSave} onToggleActive={handleToggleActive} onDelete={handleDelete} />
       {captureOpen && (
