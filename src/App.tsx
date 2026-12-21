@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckInBar } from './components/CheckInBar';
+import { ClassExceptionSheet } from './components/ClassExceptionSheet';
 import { FocusRecoveryPrompt } from './components/FocusRecoveryPrompt';
 import { FocusTimer } from './components/FocusTimer';
 import { NowDeck } from './components/NowDeck';
@@ -9,6 +10,10 @@ import { SleepAnchorSetup } from './components/SleepAnchorSetup';
 import { SnoozedBacklog } from './components/SnoozedBacklog';
 import { UndoSnackbar } from './components/UndoSnackbar';
 import { WeeklySchedule } from './components/WeeklySchedule';
+import {
+  cancelBlockForDate, listBlockExceptions, rescheduleBlockForDate,
+  undoBlockException, type BlockExceptionUndoToken,
+} from './db/blockExceptions';
 import { createCourse, listCourses, type CourseDraft } from './db/courses';
 import { db } from './db/database';
 import {
@@ -33,6 +38,7 @@ import type {
   BinaryFlag, BlockException, ContextTag, Course, EnergyLevel, FixedBlock, Goal, Task, TaskEvent, UserSettings,
 } from './db/types';
 import { getUserSettings, saveSleepAnchors } from './db/userSettings';
+import { selectCurrentOrUpcomingBlock } from './engine/blockExceptions';
 import { computeCurrentGapBadge } from './engine/checkin';
 import {
   clearActiveFocusSession, computeElapsedFocusMinutes, createActiveFocusSession, pauseFocusSession,
@@ -46,6 +52,7 @@ import { getDeviceTimeZone, localDateOf, nowUtcIso, toLocalParts, type UtcIso } 
 import type { NowCard } from './engine/triage';
 
 interface RecoveryState { errorName: string; recoveryJson: string | null; suggestedFilename: string | null }
+type UndoToken = TaskActionUndoToken | BlockExceptionUndoToken;
 
 function formatMinutes(minutes: number): string {
   const h = Math.floor(minutes / 60);
@@ -79,7 +86,9 @@ export function App() {
   const [guardrailBusy, setGuardrailBusy] = useState(false);
   const [backlogOpen, setBacklogOpen] = useState(false);
   const [undoBusy, setUndoBusy] = useState(false);
-  const [undoBanner, setUndoBanner] = useState<{ message: string; token: TaskActionUndoToken } | null>(null);
+  const [undoBanner, setUndoBanner] = useState<{ message: string; token: UndoToken } | null>(null);
+  const [exceptionSheetOpen, setExceptionSheetOpen] = useState(false);
+  const [exceptionBusy, setExceptionBusy] = useState(false);
   const [startedNotice, setStartedNotice] = useState<string | null>(null);
   const [activeFocus, setActiveFocus] = useState<{ session: ActiveFocusSession; task: Task } | null>(null);
   const [interruptedFocus, setInterruptedFocus] = useState<InterruptedFocusPrompt | null>(null);
@@ -109,7 +118,7 @@ export function App() {
         userSettings, savedBlocks, savedExceptions, savedCourses, savedGoals, openTasks,
         savedSnoozed, savedAllTasks, savedEvents, latestSession, interrupted, focusDone,
       ] = await Promise.all([
-        getUserSettings(db), listFixedBlocks(db), db.block_exceptions.toArray(),
+        getUserSettings(db), listFixedBlocks(db), listBlockExceptions(db),
         listCourses(db), listGoals(db), listEligibleOpenTasks(db, bootNow), listSnoozedOpenTasks(db, bootNow),
         db.tasks.toArray(), listTodayTaskEvents(db, bootNow, timeZone),
         getLatestTriageSession(db), detectInterruptedFocusSession(db, { nowIso: bootNow }), hasCompletedFirstFocusBlock(db),
@@ -166,6 +175,11 @@ export function App() {
     fixedBlocks: blocks, exceptions, manualOverrideMinutes: manualOverride,
   }), [settings, nowIso, timeZone, blocks, exceptions, manualOverride]);
 
+  const activeClassPill = useMemo(
+    () => selectCurrentOrUpcomingBlock({ nowIso, timeZone, fixedBlocks: blocks, exceptions }),
+    [nowIso, timeZone, blocks, exceptions],
+  );
+
   const guardedDeck = useMemo(
     () => buildGuardedNowDeck({
       tasks, allTasks, events: todayEvents, courses, nowIso, timeZone,
@@ -200,7 +214,7 @@ export function App() {
     }
   }
 
-  function showUndo(message: string, token: TaskActionUndoToken) {
+  function showUndo(message: string, token: UndoToken) {
     clearUndoTimer();
     setUndoBanner({ message, token });
     undoTimerRef.current = window.setTimeout(() => {
@@ -382,12 +396,55 @@ export function App() {
     clearUndoTimer();
     setUndoBusy(true);
     try {
-      await undoTaskAction(db, undoBanner.token);
-      setUndoBanner(null);
-      await refreshTaskPools();
+      if (undoBanner.token.kind === 'block_exception') {
+        await undoBlockException(db, undoBanner.token);
+        setUndoBanner(null);
+        setExceptions(await listBlockExceptions(db));
+        setNowIso(nowUtcIso());
+      } else {
+        await undoTaskAction(db, undoBanner.token);
+        setUndoBanner(null);
+        await refreshTaskPools();
+      }
     } finally {
       setUndoBusy(false);
     }
+  }
+
+  async function handleCancelClass() {
+    if (!activeClassPill) return;
+    const target = activeClassPill;
+    setExceptionBusy(true);
+    try {
+      const actionNow = nowUtcIso();
+      const res = await cancelBlockForDate(db, {
+        fixedBlockId: target.fixedBlockId, exceptionDate: target.exceptionDate, nowIso: actionNow,
+      });
+      setExceptions(await listBlockExceptions(db));
+      setNowIso(actionNow);
+      setManualOverride(null);
+      setExceptionSheetOpen(false);
+      setStartedNotice(null);
+      showUndo(`Canceled "${target.title}" for today`, res.undo);
+    } finally { setExceptionBusy(false); }
+  }
+
+  async function handleDelayClass(delayMinutes: number) {
+    if (!activeClassPill) return;
+    const target = activeClassPill;
+    setExceptionBusy(true);
+    try {
+      const actionNow = nowUtcIso();
+      const res = await rescheduleBlockForDate(db, {
+        fixedBlockId: target.fixedBlockId, exceptionDate: target.exceptionDate, delayMinutes, nowIso: actionNow,
+      });
+      setExceptions(await listBlockExceptions(db));
+      setNowIso(actionNow);
+      setManualOverride(null);
+      setExceptionSheetOpen(false);
+      setStartedNotice(null);
+      showUndo(`Moved "${target.title}" to ${res.record.new_start_time}-${res.record.new_end_time}`, res.undo);
+    } finally { setExceptionBusy(false); }
   }
 
   async function handleUnsnooze(taskId: number) {
@@ -435,7 +492,9 @@ export function App() {
 
   async function handleDelete(id: number) {
     await removeFixedBlock(db, id);
-    setBlocks(await listFixedBlocks(db));
+    const [nextBlocks, nextExceptions] = await Promise.all([listFixedBlocks(db), listBlockExceptions(db)]);
+    setBlocks(nextBlocks);
+    setExceptions(nextExceptions);
   }
 
   async function handleCreateTask(draft: QuickCaptureDraft) {
@@ -540,8 +599,9 @@ export function App() {
         </button>
       </header>
       <CheckInBar
-        energy={energy} contextTag={contextTag} gapBadge={gapBadge}
-        onSelectEnergy={handleSelectEnergy} onSelectContext={handleSelectContext} onSetOverride={handleSetOverride}
+        energy={energy} contextTag={contextTag} gapBadge={gapBadge} activeClassPill={activeClassPill}
+        onSelectEnergy={handleSelectEnergy} onSelectContext={handleSelectContext}
+        onSetOverride={handleSetOverride} onOpenClassException={() => setExceptionSheetOpen(true)}
       />
       {startedNotice && (
         <div className="notice notice-row" role="status" aria-live="polite">
@@ -624,6 +684,14 @@ export function App() {
         <SleepAnchorSetup
           mode="edit" initial={sleepAnchorDraft}
           onSave={handleSaveSleepAnchors} onClose={() => setSleepEditorOpen(false)}
+        />
+      )}
+      {exceptionSheetOpen && activeClassPill && (
+        <ClassExceptionSheet
+          pill={activeClassPill} busy={exceptionBusy}
+          onCancelClass={() => { void handleCancelClass(); }}
+          onDelayClass={(mins) => { void handleDelayClass(mins); }}
+          onClose={() => setExceptionSheetOpen(false)}
         />
       )}
     </main>
