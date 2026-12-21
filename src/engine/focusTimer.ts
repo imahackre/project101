@@ -49,6 +49,16 @@ export function computeElapsedFocusMinutes(session: ActiveFocusSession, nowIso: 
   return Math.floor(computeElapsedFocusMs(session, nowIso) / 60_000);
 }
 
+export function formatFocusCountdown(remainingMs: number): string {
+  const clampedMs = Number.isFinite(remainingMs) && remainingMs > 0 ? remainingMs : 0;
+  const totalSeconds = Math.ceil(clampedMs / 1000);
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return hours > 0 ? `${hours}:${pad(minutes)}:${pad(seconds)}` : `${pad(minutes)}:${pad(seconds)}`;
+}
+
 export function pauseFocusSession(session: ActiveFocusSession, nowIso: UtcIso): ActiveFocusSession {
   if (!isUtcIso(nowIso)) throw new RangeError('Expected valid UTC ISO-8601 timestamp');
   return session.pausedAt !== null ? session : { ...session, pausedAt: nowIso };

@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckInBar } from './components/CheckInBar';
+import { FocusRecoveryPrompt } from './components/FocusRecoveryPrompt';
+import { FocusTimer } from './components/FocusTimer';
 import { NowDeck } from './components/NowDeck';
 import { QuickCaptureSheet } from './components/QuickCaptureSheet';
 import { SnoozedBacklog } from './components/SnoozedBacklog';
@@ -10,6 +12,9 @@ import { db, ensureUserSettings } from './db/database';
 import {
   listFixedBlocks, removeFixedBlock, saveFixedBlock, toggleFixedBlockActive, type FixedBlockDraft,
 } from './db/fixedBlocks';
+import {
+  completeFocusSession, detectInterruptedFocusSession, logPartialFocusProgress, type InterruptedFocusPrompt,
+} from './db/focusSessions';
 import { openWithMigrationRecovery } from './db/recovery';
 import {
   UNDO_WINDOW_MS, completeTask, listSnoozedOpenTasks, snoozeTask, startTaskAction,
@@ -21,8 +26,12 @@ import type {
   BinaryFlag, BlockException, ContextTag, Course, EnergyLevel, FixedBlock, Task, UserSettings,
 } from './db/types';
 import { computeCurrentGapBadge } from './engine/checkin';
+import {
+  clearActiveFocusSession, computeElapsedFocusMinutes, createActiveFocusSession, pauseFocusSession,
+  resumeFocusSession, saveActiveFocusSession, type ActiveFocusSession,
+} from './engine/focusTimer';
 import { computeTodayFreeGaps } from './engine/gaps';
-import { getDeviceTimeZone, nowUtcIso, toLocalParts } from './engine/time';
+import { getDeviceTimeZone, nowUtcIso, toLocalParts, type UtcIso } from './engine/time';
 import { rankNowCards, type NowCard } from './engine/triage';
 
 interface RecoveryState { errorName: string; recoveryJson: string | null; suggestedFilename: string | null }
@@ -56,6 +65,9 @@ export function App() {
   const [undoBusy, setUndoBusy] = useState(false);
   const [undoBanner, setUndoBanner] = useState<{ message: string; token: TaskActionUndoToken } | null>(null);
   const [startedNotice, setStartedNotice] = useState<string | null>(null);
+  const [activeFocus, setActiveFocus] = useState<{ session: ActiveFocusSession; task: Task } | null>(null);
+  const [interruptedFocus, setInterruptedFocus] = useState<InterruptedFocusPrompt | null>(null);
+  const [focusBusy, setFocusBusy] = useState(false);
   const undoTimerRef = useRef<number | null>(null);
   const [energy, setEnergy] = useState<EnergyLevel>('medium');
   const [contextTag, setContextTag] = useState<ContextTag>('campus');
@@ -73,9 +85,10 @@ export function App() {
         return;
       }
       const bootNow = nowUtcIso();
-      const [userSettings, savedBlocks, savedExceptions, savedCourses, openTasks, savedSnoozed, latestSession] = await Promise.all([
+      const [userSettings, savedBlocks, savedExceptions, savedCourses, openTasks, savedSnoozed, latestSession, interrupted] = await Promise.all([
         ensureUserSettings(db), listFixedBlocks(db), db.block_exceptions.toArray(),
-        listCourses(db), listEligibleOpenTasks(db, bootNow), listSnoozedOpenTasks(db, bootNow), getLatestTriageSession(db),
+        listCourses(db), listEligibleOpenTasks(db, bootNow), listSnoozedOpenTasks(db, bootNow),
+        getLatestTriageSession(db), detectInterruptedFocusSession(db, { nowIso: bootNow }),
       ]);
       if (cancelled) return;
       setSettings(userSettings);
@@ -85,6 +98,7 @@ export function App() {
       setTasks(openTasks);
       setSnoozedTasks(savedSnoozed);
       setNowIso(bootNow);
+      if (interrupted) setInterruptedFocus(interrupted);
       if (latestSession) {
         setLatestSessionId(latestSession.id);
         setEnergy(latestSession.energy_level);
@@ -194,10 +208,96 @@ export function App() {
     try {
       const actionNow = nowUtcIso();
       await startTaskAction(db, card.task.id, { sessionId: latestSessionId, nowIso: actionNow });
-      setStartedNotice(`Started "${card.task.title}" (${card.suggestedMinutes}m). Focus Timer arrives next in US-11.`);
+      const plannedMinutes = Math.max(1, Math.min(600, Math.round(card.suggestedMinutes)));
+      const session = createActiveFocusSession({
+        taskId: card.task.id, sessionId: latestSessionId, plannedMinutes, startedAt: actionNow,
+      });
+      saveActiveFocusSession(session);
+      dismissUndo();
+      setStartedNotice(null);
+      setInterruptedFocus(null);
+      setActiveFocus({ session, task: card.task });
     } finally {
       setBusyTaskId(null);
     }
+  }
+
+  function handleToggleFocusPause(actionNow: UtcIso) {
+    if (!activeFocus) return;
+    const next = activeFocus.session.pausedAt
+      ? resumeFocusSession(activeFocus.session, actionNow)
+      : pauseFocusSession(activeFocus.session, actionNow);
+    saveActiveFocusSession(next);
+    setActiveFocus({ ...activeFocus, session: next });
+  }
+
+  async function handleFocusDone() {
+    if (!activeFocus) return;
+    setFocusBusy(true);
+    try {
+      const actionNow = nowUtcIso();
+      const elapsedMinutes = computeElapsedFocusMinutes(activeFocus.session, actionNow);
+      const res = await completeFocusSession(db, {
+        taskId: activeFocus.task.id, elapsedMinutes, sessionId: activeFocus.session.sessionId, nowIso: actionNow,
+      });
+      clearActiveFocusSession();
+      setActiveFocus(null);
+      setCourses(await listCourses(db));
+      await refreshTaskPools(actionNow);
+      setStartedNotice(`Marked "${res.task.title}" done (${elapsedMinutes}m focused).`);
+    } finally { setFocusBusy(false); }
+  }
+
+  async function handleFocusPartial() {
+    if (!activeFocus) return;
+    setFocusBusy(true);
+    try {
+      const actionNow = nowUtcIso();
+      const elapsedMinutes = computeElapsedFocusMinutes(activeFocus.session, actionNow);
+      const res = await logPartialFocusProgress(db, {
+        taskId: activeFocus.task.id, elapsedMinutes, sessionId: activeFocus.session.sessionId, nowIso: actionNow,
+      });
+      clearActiveFocusSession();
+      setActiveFocus(null);
+      await refreshTaskPools(actionNow);
+      setStartedNotice(`Logged ${elapsedMinutes}m on "${res.task.title}" (${res.task.remaining_minutes}m remaining).`);
+    } finally { setFocusBusy(false); }
+  }
+
+  async function handleFocusSnooze() {
+    if (!activeFocus) return;
+    setFocusBusy(true);
+    try {
+      const actionNow = nowUtcIso();
+      const res = await snoozeTask(db, activeFocus.task.id, { sessionId: activeFocus.session.sessionId, nowIso: actionNow });
+      clearActiveFocusSession();
+      setActiveFocus(null);
+      await refreshTaskPools(actionNow);
+      showUndo(`Snoozed "${activeFocus.task.title}" for 2h`, res.undo);
+    } finally { setFocusBusy(false); }
+  }
+
+  async function handleLogInterrupted() {
+    if (!interruptedFocus) return;
+    setFocusBusy(true);
+    try {
+      const actionNow = nowUtcIso();
+      const res = await logPartialFocusProgress(db, {
+        taskId: interruptedFocus.task.id,
+        elapsedMinutes: interruptedFocus.elapsedMinutes,
+        sessionId: interruptedFocus.session.sessionId,
+        nowIso: actionNow,
+      });
+      clearActiveFocusSession();
+      setInterruptedFocus(null);
+      await refreshTaskPools(actionNow);
+      setStartedNotice(`Logged ${interruptedFocus.elapsedMinutes}m on "${res.task.title}" (${res.task.remaining_minutes}m remaining).`);
+    } finally { setFocusBusy(false); }
+  }
+
+  function handleDiscardInterrupted() {
+    clearActiveFocusSession();
+    setInterruptedFocus(null);
   }
 
   async function handleUndo() {
@@ -288,6 +388,19 @@ export function App() {
     );
   }
 
+  if (activeFocus) {
+    const focusCourse = activeFocus.task.course_id !== null ? courseById.get(activeFocus.task.course_id) : undefined;
+    return (
+      <FocusTimer
+        session={activeFocus.session} task={activeFocus.task} course={focusCourse} busy={focusBusy}
+        onTogglePause={handleToggleFocusPause}
+        onMarkDone={() => { void handleFocusDone(); }}
+        onLogPartial={() => { void handleFocusPartial(); }}
+        onSnooze={() => { void handleFocusSnooze(); }}
+      />
+    );
+  }
+
   return (
     <main className="app-shell">
       <header className="header-row app-topbar">
@@ -343,6 +456,12 @@ export function App() {
       )}
       {undoBanner && (
         <UndoSnackbar message={undoBanner.message} busy={undoBusy} onUndo={handleUndo} onDismiss={dismissUndo} />
+      )}
+      {interruptedFocus && (
+        <FocusRecoveryPrompt
+          prompt={interruptedFocus} busy={focusBusy}
+          onLog={() => { void handleLogInterrupted(); }} onDiscard={handleDiscardInterrupted}
+        />
       )}
     </main>
   );
