@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CheckInBar } from './components/CheckInBar';
 import { ClassExceptionSheet } from './components/ClassExceptionSheet';
 import { FocusRecoveryPrompt } from './components/FocusRecoveryPrompt';
@@ -11,6 +11,7 @@ import { SleepAnchorSetup } from './components/SleepAnchorSetup';
 import { SnoozedBacklog } from './components/SnoozedBacklog';
 import { UndoSnackbar } from './components/UndoSnackbar';
 import { WeeklySchedule } from './components/WeeklySchedule';
+import { exportBackupJson, restoreBackupAtomically, type RaquoBackupPayload } from './db/backup';
 import {
   cancelBlockForDate, listBlockExceptions, rescheduleBlockForDate,
   undoBlockException, type BlockExceptionUndoToken,
@@ -36,7 +37,7 @@ import {
 import { createQuickTask, listEligibleOpenTasks, type QuickCaptureDraft } from './db/tasks';
 import { getLatestTriageSession, recordTriageSession } from './db/triageSessions';
 import type {
-  BinaryFlag, BlockException, ContextTag, Course, EnergyLevel, FixedBlock, Goal, Task, TaskEvent, UserSettings,
+  BinaryFlag, BlockException, ContextTag, Course, EnergyLevel, FixedBlock, Goal, Task, TaskEvent, TriageSession, UserSettings,
 } from './db/types';
 import { getUserSettings, saveSleepAnchors } from './db/userSettings';
 import { selectCurrentOrUpcomingBlock } from './engine/blockExceptions';
@@ -70,6 +71,28 @@ function downloadRecovery(json: string, filename: string) {
   link.download = filename;
   link.click();
   URL.revokeObjectURL(url);
+}
+
+interface WorkspaceSnapshot {
+  settings: UserSettings; blocks: FixedBlock[]; exceptions: BlockException[]; courses: Course[];
+  goals: Goal[]; tasks: Task[]; allTasks: Task[]; snoozedTasks: Task[]; todayEvents: TaskEvent[];
+  latestSession: TriageSession | null; interrupted: InterruptedFocusPrompt | null; firstFocusDone: boolean; loadedAt: UtcIso;
+}
+
+async function loadWorkspaceSnapshot(currentNow: UtcIso, timeZone: string): Promise<WorkspaceSnapshot> {
+  const [
+    settings, blocks, exceptions, courses, goals, tasks,
+    snoozedTasks, allTasks, todayEvents, latestSession, interrupted, firstFocusDone,
+  ] = await Promise.all([
+    getUserSettings(db), listFixedBlocks(db), listBlockExceptions(db),
+    listCourses(db), listGoals(db), listEligibleOpenTasks(db, currentNow), listSnoozedOpenTasks(db, currentNow),
+    db.tasks.toArray(), listTodayTaskEvents(db, currentNow, timeZone),
+    getLatestTriageSession(db), detectInterruptedFocusSession(db, { nowIso: currentNow }), hasCompletedFirstFocusBlock(db),
+  ]);
+  return {
+    settings, blocks, exceptions, courses, goals, tasks,
+    allTasks, snoozedTasks, todayEvents, latestSession, interrupted, firstFocusDone, loadedAt: currentNow,
+  };
 }
 
 export function App() {
@@ -108,6 +131,24 @@ export function App() {
   const [showFullSchedule, setShowFullSchedule] = useState(false);
   const [nowIso, setNowIso] = useState<string>(() => nowUtcIso());
 
+  const applyWorkspaceSnapshot = useCallback((snap: WorkspaceSnapshot) => {
+    setSettings(snap.settings);
+    setBlocks(snap.blocks);
+    setExceptions(snap.exceptions);
+    setCourses(snap.courses);
+    setGoals(snap.goals);
+    setTasks(snap.tasks);
+    setAllTasks(snap.allTasks);
+    setSnoozedTasks(snap.snoozedTasks);
+    setTodayEvents(snap.todayEvents);
+    setNowIso(snap.loadedAt);
+    setFirstFocusDone(snap.firstFocusDone);
+    setInterruptedFocus(snap.interrupted);
+    setLatestSessionId(snap.latestSession?.id ?? null);
+    setEnergy(snap.latestSession?.energy_level ?? 'medium');
+    setContextTag(!snap.latestSession || snap.latestSession.context_tag === 'any' ? 'campus' : snap.latestSession.context_tag);
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     async function boot() {
@@ -117,34 +158,9 @@ export function App() {
         setRecovery({ errorName: opened.errorName, recoveryJson: opened.recoveryJson, suggestedFilename: opened.suggestedFilename });
         return;
       }
-      const bootNow = nowUtcIso();
-      const [
-        userSettings, savedBlocks, savedExceptions, savedCourses, savedGoals, openTasks,
-        savedSnoozed, savedAllTasks, savedEvents, latestSession, interrupted, focusDone,
-      ] = await Promise.all([
-        getUserSettings(db), listFixedBlocks(db), listBlockExceptions(db),
-        listCourses(db), listGoals(db), listEligibleOpenTasks(db, bootNow), listSnoozedOpenTasks(db, bootNow),
-        db.tasks.toArray(), listTodayTaskEvents(db, bootNow, timeZone),
-        getLatestTriageSession(db), detectInterruptedFocusSession(db, { nowIso: bootNow }), hasCompletedFirstFocusBlock(db),
-      ]);
+      const snap = await loadWorkspaceSnapshot(nowUtcIso(), timeZone);
       if (cancelled) return;
-      setSettings(userSettings);
-      setBlocks(savedBlocks);
-      setExceptions(savedExceptions);
-      setCourses(savedCourses);
-      setGoals(savedGoals);
-      setTasks(openTasks);
-      setAllTasks(savedAllTasks);
-      setSnoozedTasks(savedSnoozed);
-      setTodayEvents(savedEvents);
-      setNowIso(bootNow);
-      setFirstFocusDone(focusDone);
-      if (interrupted) setInterruptedFocus(interrupted);
-      if (latestSession) {
-        setLatestSessionId(latestSession.id);
-        setEnergy(latestSession.energy_level);
-        setContextTag(latestSession.context_tag === 'any' ? 'campus' : latestSession.context_tag);
-      }
+      applyWorkspaceSnapshot(snap);
     }
     void boot();
     const timer = window.setInterval(() => {
@@ -167,7 +183,7 @@ export function App() {
       window.clearInterval(timer);
       if (undoTimerRef.current !== null) window.clearTimeout(undoTimerRef.current);
     };
-  }, [timeZone]);
+  }, [applyWorkspaceSnapshot, timeZone]);
 
   const today = useMemo(() => (
     settings ? computeTodayFreeGaps({
@@ -540,6 +556,40 @@ export function App() {
     setStartedNotice(null);
   }
 
+  async function handleExportBackup() {
+    try {
+      return await exportBackupJson(db, nowUtcIso());
+    } catch (err: unknown) {
+      logSafeError(err, 'db', 'BACKUP_EXPORT_FAILED');
+      throw err;
+    }
+  }
+
+  async function handleRestoreBackup(payload: RaquoBackupPayload) {
+    try {
+      const counts = await restoreBackupAtomically(db, payload);
+      clearActiveFocusSession();
+      clearUndoTimer();
+      setUndoBanner(null);
+      setActiveFocus(null);
+      setBusyTaskId(null);
+      setManualOverride(null);
+      setBacklogOpen(false);
+      setCaptureOpen(false);
+      setExceptionSheetOpen(false);
+      setSleepEditorOpen(false);
+      setSettingsOpen(false);
+      setSleepSetupDone(false);
+      setShowFullSchedule(false);
+      applyWorkspaceSnapshot(await loadWorkspaceSnapshot(nowUtcIso(), timeZone));
+      const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
+      setStartedNotice(`Restored backup (${total} records across all local tables).`);
+    } catch (err: unknown) {
+      logSafeError(err, 'db', 'BACKUP_RESTORE_FAILED');
+      throw err;
+    }
+  }
+
   async function handleEraseAllData() {
     try {
       await eraseAllLocalData({ confirmedBothSteps: true, database: db });
@@ -622,7 +672,21 @@ export function App() {
   } : null;
 
   if (settings && sleepAnchorDraft && settings.onboarding_completed === 0 && !sleepSetupDone && !interruptedFocus) {
-    return <SleepAnchorSetup mode="onboarding" initial={sleepAnchorDraft} onSave={handleSaveSleepAnchors} />;
+    return (
+      <>
+        <SleepAnchorSetup
+          key={settings.updated_at} mode="onboarding" initial={sleepAnchorDraft}
+          onSave={handleSaveSleepAnchors} onOpenRestore={() => setSettingsOpen(true)}
+        />
+        {settingsOpen && (
+          <SettingsSheet
+            onboardingMode sleepSummary={null} onEditSleepAnchors={() => setSettingsOpen(false)}
+            onExportBackup={handleExportBackup} onRestoreBackup={handleRestoreBackup}
+            onEraseAllData={handleEraseAllData} onClose={() => setSettingsOpen(false)}
+          />
+        )}
+      </>
+    );
   }
 
   if (settings && settings.onboarding_completed === 0 && sleepSetupDone && !interruptedFocus) {
@@ -748,6 +812,8 @@ export function App() {
         <SettingsSheet
           sleepSummary={settings ? `${settings.target_bedtime} bedtime \u00b7 ${settings.anchor_wake_earliest}-${settings.anchor_wake_latest} wake` : null}
           onEditSleepAnchors={() => setSleepEditorOpen(true)}
+          onExportBackup={handleExportBackup}
+          onRestoreBackup={handleRestoreBackup}
           onEraseAllData={handleEraseAllData}
           onClose={() => setSettingsOpen(false)}
         />

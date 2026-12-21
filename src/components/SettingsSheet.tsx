@@ -1,18 +1,24 @@
 import { useState } from 'react';
+import type { ExportBackupResult, RaquoBackupPayload } from '../db/backup';
 import {
   advanceEraseStep, cancelEraseStep, ERASE_STEP_1_MESSAGE, ERASE_STEP_2_MESSAGE,
   type EraseConfirmationStep,
 } from '../privacy/eraseAllData';
+import { BackupRestoreSection } from './BackupRestoreSection';
 
 interface SettingsSheetProps {
+  onboardingMode?: boolean;
   sleepSummary: string | null;
   onEditSleepAnchors: () => void;
+  onExportBackup: () => Promise<ExportBackupResult>;
+  onRestoreBackup: (payload: RaquoBackupPayload) => Promise<void>;
   onEraseAllData: () => Promise<void>;
   onClose: () => void;
 }
 
 export function SettingsSheet({
-  sleepSummary, onEditSleepAnchors, onEraseAllData, onClose,
+  onboardingMode = false, sleepSummary, onEditSleepAnchors,
+  onExportBackup, onRestoreBackup, onEraseAllData, onClose,
 }: SettingsSheetProps) {
   const [eraseStep, setEraseStep] = useState<EraseConfirmationStep>('idle');
   const [eraseError, setEraseError] = useState<string | null>(null);
@@ -27,6 +33,22 @@ export function SettingsSheet({
       setEraseError('Unable to erase local data. Please retry.');
       setEraseStep(cancelEraseStep());
     }
+  }
+
+  if (onboardingMode) {
+    return (
+      <div className="sheet-backdrop" role="dialog" aria-modal="true" aria-label="Restore backup">
+        <div className="sheet-panel">
+          <div className="header-row">
+            <h2>Restore backup</h2>
+            <button className="btn-ghost" type="button" onClick={onClose}>Close</button>
+          </div>
+          <BackupRestoreSection
+            disabled={false} hideExport onExportBackup={onExportBackup} onRestoreBackup={onRestoreBackup}
+          />
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -51,6 +73,8 @@ export function SettingsSheet({
             </button>
           </div>
         </section>
+
+        <BackupRestoreSection disabled={busy} onExportBackup={onExportBackup} onRestoreBackup={onRestoreBackup} />
 
         <section className="settings-section" aria-label="Local data and privacy">
           <h3>Local data &amp; privacy</h3>
