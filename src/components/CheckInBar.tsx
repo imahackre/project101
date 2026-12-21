@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { ContextTag, EnergyLevel } from '../db/types';
+import type { ActiveClassPill } from '../engine/blockExceptions';
 import type { GapBadgeState } from '../engine/checkin';
 
 const ENERGY_OPTIONS: readonly { value: EnergyLevel; label: string }[] = [
@@ -21,13 +22,16 @@ interface CheckInBarProps {
   energy: EnergyLevel;
   contextTag: ContextTag;
   gapBadge: GapBadgeState;
+  activeClassPill: ActiveClassPill | null;
   onSelectEnergy: (next: EnergyLevel) => void;
   onSelectContext: (next: ContextTag) => void;
   onSetOverride: (minutes: number | null) => void;
+  onOpenClassException: () => void;
 }
 
 export function CheckInBar({
-  energy, contextTag, gapBadge, onSelectEnergy, onSelectContext, onSetOverride,
+  energy, contextTag, gapBadge, activeClassPill,
+  onSelectEnergy, onSelectContext, onSetOverride, onOpenClassException,
 }: CheckInBarProps) {
   const [overrideOpen, setOverrideOpen] = useState(false);
   const [customMinutes, setCustomMinutes] = useState('');
@@ -82,6 +86,20 @@ export function CheckInBar({
           </div>
           {overrideError && <span className="field-error" role="alert">{overrideError}</span>}
         </div>
+      )}
+      {activeClassPill && (
+        <button
+          type="button"
+          className="class-pill-btn"
+          aria-label={`${activeClassPill.status === 'current' ? 'Current' : 'Upcoming'} block ${activeClassPill.title}, tap to cancel or move`}
+          onClick={onOpenClassException}
+        >
+          <span>
+            {activeClassPill.status === 'current' ? 'Now' : 'Next'}: {activeClassPill.title} &middot; {activeClassPill.startTime}-{activeClassPill.endTime}
+            {activeClassPill.wasRescheduled ? ' (moved)' : ''}
+          </span>
+          <span className="gap-hint">canceled / moved?</span>
+        </button>
       )}
       <div className="checkin-row">
         <span className="checkin-label">Energy</span>
