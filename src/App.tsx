@@ -6,6 +6,7 @@ import { FocusTimer } from './components/FocusTimer';
 import { NowDeck } from './components/NowDeck';
 import { OnboardingContextStep } from './components/OnboardingContextStep';
 import { QuickCaptureSheet } from './components/QuickCaptureSheet';
+import { SettingsSheet } from './components/SettingsSheet';
 import { SleepAnchorSetup } from './components/SleepAnchorSetup';
 import { SnoozedBacklog } from './components/SnoozedBacklog';
 import { UndoSnackbar } from './components/UndoSnackbar';
@@ -15,7 +16,7 @@ import {
   undoBlockException, type BlockExceptionUndoToken,
 } from './db/blockExceptions';
 import { createCourse, listCourses, type CourseDraft } from './db/courses';
-import { db } from './db/database';
+import { db, ensureUserSettings } from './db/database';
 import {
   listFixedBlocks, removeFixedBlock, saveFixedBlock, toggleFixedBlockActive, type FixedBlockDraft,
 } from './db/fixedBlocks';
@@ -50,6 +51,8 @@ import { buildGuardedNowDeck } from './engine/guardrails';
 import type { SleepAnchorDraft } from './engine/sleepAnchors';
 import { getDeviceTimeZone, localDateOf, nowUtcIso, toLocalParts, type UtcIso } from './engine/time';
 import type { NowCard } from './engine/triage';
+import { eraseAllLocalData } from './privacy/eraseAllData';
+import { logSafeError } from './privacy/safeLogger';
 
 interface RecoveryState { errorName: string; recoveryJson: string | null; suggestedFilename: string | null }
 type UndoToken = TaskActionUndoToken | BlockExceptionUndoToken;
@@ -98,6 +101,7 @@ export function App() {
   const [contextTag, setContextTag] = useState<ContextTag>('campus');
   const [manualOverride, setManualOverride] = useState<number | null>(null);
   const [captureOpen, setCaptureOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [sleepSetupDone, setSleepSetupDone] = useState(false);
   const [sleepEditorOpen, setSleepEditorOpen] = useState(false);
   const [firstFocusDone, setFirstFocusDone] = useState(false);
@@ -144,6 +148,7 @@ export function App() {
     }
     void boot();
     const timer = window.setInterval(() => {
+      if (!db.isOpen()) return;
       const tickNow = nowUtcIso();
       setNowIso(tickNow);
       void Promise.all([
@@ -535,6 +540,46 @@ export function App() {
     setStartedNotice(null);
   }
 
+  async function handleEraseAllData() {
+    try {
+      await eraseAllLocalData({ confirmedBothSteps: true, database: db });
+      const resetNow = nowUtcIso();
+      await db.open();
+      const freshSettings = await ensureUserSettings(db, resetNow);
+      clearUndoTimer();
+      setUndoBanner(null);
+      setSettings(freshSettings);
+      setBlocks([]);
+      setExceptions([]);
+      setCourses([]);
+      setGoals([]);
+      setTasks([]);
+      setAllTasks([]);
+      setSnoozedTasks([]);
+      setTodayEvents([]);
+      setLatestSessionId(null);
+      setBusyTaskId(null);
+      setBacklogOpen(false);
+      setStartedNotice(null);
+      setActiveFocus(null);
+      setInterruptedFocus(null);
+      setEnergy('medium');
+      setContextTag('campus');
+      setManualOverride(null);
+      setCaptureOpen(false);
+      setExceptionSheetOpen(false);
+      setSleepEditorOpen(false);
+      setSettingsOpen(false);
+      setSleepSetupDone(false);
+      setFirstFocusDone(false);
+      setShowFullSchedule(false);
+      setNowIso(resetNow);
+    } catch (err: unknown) {
+      logSafeError(err, 'db', 'ERASE_ALL_FAILED');
+      throw err;
+    }
+  }
+
   const courseById = useMemo(() => new Map(courses.map((c) => [c.id, c])), [courses]);
   const goalsById = useMemo(() => new Map(goals.map((g) => [g.id, g])), [goals]);
   const todayLocalDate = useMemo(() => localDateOf(nowIso, timeZone), [nowIso, timeZone]);
@@ -594,9 +639,14 @@ export function App() {
     <main className="app-shell">
       <header className="header-row app-topbar">
         <span className="badge">Raquo &raquo; Offline PWA</span>
-        <button className="btn-primary" type="button" aria-label="Open Quick Capture" onClick={() => setCaptureOpen(true)}>
-          + Quick Capture
-        </button>
+        <div className="row-actions">
+          <button className="btn-ghost" type="button" aria-label="Open Settings" onClick={() => setSettingsOpen(true)}>
+            Settings
+          </button>
+          <button className="btn-primary" type="button" aria-label="Open Quick Capture" onClick={() => setCaptureOpen(true)}>
+            + Quick Capture
+          </button>
+        </div>
       </header>
       <CheckInBar
         energy={energy} contextTag={contextTag} gapBadge={gapBadge} activeClassPill={activeClassPill}
@@ -692,6 +742,14 @@ export function App() {
           onCancelClass={() => { void handleCancelClass(); }}
           onDelayClass={(mins) => { void handleDelayClass(mins); }}
           onClose={() => setExceptionSheetOpen(false)}
+        />
+      )}
+      {settingsOpen && (
+        <SettingsSheet
+          sleepSummary={settings ? `${settings.target_bedtime} bedtime \u00b7 ${settings.anchor_wake_earliest}-${settings.anchor_wake_latest} wake` : null}
+          onEditSleepAnchors={() => setSleepEditorOpen(true)}
+          onEraseAllData={handleEraseAllData}
+          onClose={() => setSettingsOpen(false)}
         />
       )}
     </main>
