@@ -7,6 +7,9 @@ import {
   type QuickCaptureDraft, type TaskValidationErrors,
 } from '../db/tasks';
 import type { ContextTag, Course, EnergyLevel, PriorityWeight } from '../db/types';
+import type { GoalDraft } from '../engine/goalChunker';
+import type { LocalDate } from '../engine/time';
+import { GoalCaptureForm } from './GoalCaptureForm';
 
 const ENERGIES: readonly EnergyLevel[] = ['low', 'medium', 'high'];
 const CONTEXTS: readonly ContextTag[] = ['any', 'phone', 'laptop', 'campus', 'home'];
@@ -14,12 +17,17 @@ const PRIORITIES: readonly PriorityWeight[] = ['low', 'medium', 'high'];
 
 interface QuickCaptureSheetProps {
   courses: readonly Course[];
+  todayDate: LocalDate;
   onCreateTask: (draft: QuickCaptureDraft) => Promise<void>;
+  onCreateGoal: (draft: GoalDraft) => Promise<void>;
   onCreateCourse: (draft: CourseDraft) => Promise<Course>;
   onClose: () => void;
 }
 
-export function QuickCaptureSheet({ courses, onCreateTask, onCreateCourse, onClose }: QuickCaptureSheetProps) {
+export function QuickCaptureSheet({
+  courses, todayDate, onCreateTask, onCreateGoal, onCreateCourse, onClose,
+}: QuickCaptureSheetProps) {
+  const [mode, setMode] = useState<'task' | 'goal'>('task');
   const [draft, setDraft] = useState<Required<QuickCaptureDraft>>(DEFAULT_QUICK_CAPTURE_DRAFT);
   const [errors, setErrors] = useState<TaskValidationErrors>({});
   const [saving, setSaving] = useState(false);
@@ -61,6 +69,15 @@ export function QuickCaptureSheet({ courses, onCreateTask, onCreateCourse, onClo
           <h2>Quick Capture</h2>
           <button className="btn-ghost" type="button" onClick={onClose}>Close</button>
         </div>
+        <div className="segmented" style={{ marginBottom: '0.75rem' }} role="group" aria-label="Capture type">
+          <button type="button" className={`seg-btn${mode === 'task' ? ' active' : ''}`}
+            aria-pressed={mode === 'task'} onClick={() => setMode('task')}>Quick Task</button>
+          <button type="button" className={`seg-btn${mode === 'goal' ? ' active' : ''}`}
+            aria-pressed={mode === 'goal'} onClick={() => setMode('goal')}>Exam / Project Goal</button>
+        </div>
+        {mode === 'goal' ? (
+          <GoalCaptureForm courses={courses} todayDate={todayDate} onCreateGoal={onCreateGoal} onClose={onClose} />
+        ) : (
         <form className="form-grid" noValidate onSubmit={(e) => { void handleSubmit(e); }}>
           <div className="segmented field-full" role="group" aria-label="Task domain">
             <button type="button" className={`seg-btn${draft.domain === 'study' ? ' active' : ''}`}
@@ -142,6 +159,7 @@ export function QuickCaptureSheet({ courses, onCreateTask, onCreateCourse, onClo
             <button className="btn-ghost" type="button" onClick={onClose}>Cancel</button>
           </div>
         </form>
+        )}
       </div>
     </div>
   );

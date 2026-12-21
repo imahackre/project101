@@ -17,6 +17,7 @@ import {
 import {
   completeFocusSession, detectInterruptedFocusSession, logPartialFocusProgress, type InterruptedFocusPrompt,
 } from './db/focusSessions';
+import { createSpacedGoal, listGoals } from './db/goals';
 import {
   completeOnboardingContext, hasCompletedFirstFocusBlock, type OnboardingContextInput,
 } from './db/onboarding';
@@ -28,7 +29,7 @@ import {
 import { createQuickTask, listEligibleOpenTasks, type QuickCaptureDraft } from './db/tasks';
 import { getLatestTriageSession, recordTriageSession } from './db/triageSessions';
 import type {
-  BinaryFlag, BlockException, ContextTag, Course, EnergyLevel, FixedBlock, Task, UserSettings,
+  BinaryFlag, BlockException, ContextTag, Course, EnergyLevel, FixedBlock, Goal, Task, UserSettings,
 } from './db/types';
 import { getUserSettings, saveSleepAnchors } from './db/userSettings';
 import { computeCurrentGapBadge } from './engine/checkin';
@@ -37,8 +38,9 @@ import {
   resumeFocusSession, saveActiveFocusSession, type ActiveFocusSession,
 } from './engine/focusTimer';
 import { computeTodayFreeGaps } from './engine/gaps';
+import type { GoalDraft } from './engine/goalChunker';
 import type { SleepAnchorDraft } from './engine/sleepAnchors';
-import { getDeviceTimeZone, nowUtcIso, toLocalParts, type UtcIso } from './engine/time';
+import { getDeviceTimeZone, localDateOf, nowUtcIso, toLocalParts, type UtcIso } from './engine/time';
 import { rankNowCards, type NowCard } from './engine/triage';
 
 interface RecoveryState { errorName: string; recoveryJson: string | null; suggestedFilename: string | null }
@@ -65,6 +67,7 @@ export function App() {
   const [blocks, setBlocks] = useState<FixedBlock[]>([]);
   const [exceptions, setExceptions] = useState<BlockException[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
+  const [goals, setGoals] = useState<Goal[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [snoozedTasks, setSnoozedTasks] = useState<Task[]>([]);
   const [latestSessionId, setLatestSessionId] = useState<number | null>(null);
@@ -96,9 +99,9 @@ export function App() {
         return;
       }
       const bootNow = nowUtcIso();
-      const [userSettings, savedBlocks, savedExceptions, savedCourses, openTasks, savedSnoozed, latestSession, interrupted, focusDone] = await Promise.all([
+      const [userSettings, savedBlocks, savedExceptions, savedCourses, savedGoals, openTasks, savedSnoozed, latestSession, interrupted, focusDone] = await Promise.all([
         getUserSettings(db), listFixedBlocks(db), db.block_exceptions.toArray(),
-        listCourses(db), listEligibleOpenTasks(db, bootNow), listSnoozedOpenTasks(db, bootNow),
+        listCourses(db), listGoals(db), listEligibleOpenTasks(db, bootNow), listSnoozedOpenTasks(db, bootNow),
         getLatestTriageSession(db), detectInterruptedFocusSession(db, { nowIso: bootNow }), hasCompletedFirstFocusBlock(db),
       ]);
       if (cancelled) return;
@@ -106,6 +109,7 @@ export function App() {
       setBlocks(savedBlocks);
       setExceptions(savedExceptions);
       setCourses(savedCourses);
+      setGoals(savedGoals);
       setTasks(openTasks);
       setSnoozedTasks(savedSnoozed);
       setNowIso(bootNow);
@@ -378,6 +382,14 @@ export function App() {
     await refreshTaskPools();
   }
 
+  async function handleCreateGoal(draft: GoalDraft) {
+    const actionNow = nowUtcIso();
+    const res = await createSpacedGoal(db, draft, { timeZone, nowIso: actionNow });
+    setGoals(await listGoals(db));
+    await refreshTaskPools(actionNow);
+    setStartedNotice(res.spacingNotice ?? `Created "${res.goal.title}" (${res.goal.total_sessions} spaced sessions).`);
+  }
+
   async function handleCreateCourse(draft: CourseDraft) {
     const created = await createCourse(db, draft);
     setCourses(await listCourses(db));
@@ -404,6 +416,8 @@ export function App() {
   }
 
   const courseById = useMemo(() => new Map(courses.map((c) => [c.id, c])), [courses]);
+  const goalsById = useMemo(() => new Map(goals.map((g) => [g.id, g])), [goals]);
+  const todayLocalDate = useMemo(() => localDateOf(nowIso, timeZone), [nowIso, timeZone]);
 
   if (recovery) {
     return (
@@ -475,7 +489,7 @@ export function App() {
         </div>
       )}
       <NowDeck
-        cards={nowCards} coursesById={courseById} nowIso={nowIso} timeZone={timeZone}
+        cards={nowCards} coursesById={courseById} goalsById={goalsById} nowIso={nowIso} timeZone={timeZone}
         isUsableGap={gapBadge.isUsable} openTaskCount={tasks.length} snoozedCount={snoozedTasks.length} busyTaskId={busyTaskId}
         onOpenCapture={() => setCaptureOpen(true)} onStart={handleStart} onDone={handleDone}
         onNotNow={handleNotNow} onOpenSnoozed={handleOpenSnoozed}
@@ -526,7 +540,11 @@ export function App() {
         </section>
       )}
       {captureOpen && (
-        <QuickCaptureSheet courses={courses} onCreateTask={handleCreateTask} onCreateCourse={handleCreateCourse} onClose={() => setCaptureOpen(false)} />
+        <QuickCaptureSheet
+          courses={courses} todayDate={todayLocalDate}
+          onCreateTask={handleCreateTask} onCreateGoal={handleCreateGoal}
+          onCreateCourse={handleCreateCourse} onClose={() => setCaptureOpen(false)}
+        />
       )}
       {undoBanner && (
         <UndoSnackbar message={undoBanner.message} busy={undoBusy} onUndo={handleUndo} onDismiss={dismissUndo} />
