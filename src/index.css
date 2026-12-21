@@ -179,3 +179,18 @@ p { margin: 0 0 0.75rem; line-height: 1.5; color: #cbd5e1; }
 }
 .deck-dot { width: 0.5rem; height: 0.5rem; border-radius: 999px; background-color: #475569; transition: width 0.15s ease, background-color 0.15s ease; }
 .deck-dot.active { width: 1.35rem; background-color: #38bdf8; }
+
+.card-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+.action-start { grid-column: 1 / -1; min-height: 48px; }
+.notice-row { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; }
+.undo-snackbar {
+  position: fixed; left: 50%; bottom: max(1rem, env(safe-area-inset-bottom)); transform: translateX(-50%);
+  width: calc(100% - 2rem); max-width: 32rem; z-index: 30;
+  display: flex; align-items: center; justify-content: space-between; gap: 0.65rem;
+  padding: 0.7rem 0.9rem; border-radius: 0.85rem;
+  background-color: #0f172a; border: 1px solid rgba(56, 189, 248, 0.5);
+  box-shadow: 0 12px 28px rgba(2, 6, 23, 0.6);
+}
+.snackbar-msg { margin: 0; font-size: 0.9rem; color: #f8fafc; flex: 1; }
+.snackbar-actions { display: flex; align-items: center; gap: 0.4rem; }
+.snackbar-close { min-width: 44px; padding: 0.45rem 0.65rem; }
