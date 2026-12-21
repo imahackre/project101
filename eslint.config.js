@@ -23,6 +23,19 @@ export default tseslint.config(
         'warn',
         { allowConstantExport: true },
       ],
+      'no-console': 'error',
+      'no-restricted-globals': [
+        'error',
+        { name: 'fetch', message: 'Outbound network calls are blocked by SEC-02 / NFR-07.' },
+        { name: 'XMLHttpRequest', message: 'Outbound network calls are blocked by SEC-02 / NFR-07.' },
+        { name: 'WebSocket', message: 'Outbound network calls are blocked by SEC-02 / NFR-07.' },
+      ],
+      'no-restricted-properties': [
+        'error',
+        { object: 'navigator', property: 'sendBeacon', message: 'Outbound beacons are blocked by SEC-02 / NFR-07.' },
+        { object: 'window', property: 'fetch', message: 'Outbound network calls are blocked by SEC-02 / NFR-07.' },
+        { object: 'globalThis', property: 'fetch', message: 'Outbound network calls are blocked by SEC-02 / NFR-07.' },
+      ],
     },
   },
 );
