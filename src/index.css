@@ -118,3 +118,23 @@ p { margin: 0 0 0.75rem; line-height: 1.5; color: #cbd5e1; }
 .swatch.active { border-color: #f8fafc; }
 .check-row { display: flex; align-items: center; gap: 0.55rem; font-size: 0.9rem; color: #e2e8f0; min-height: 44px; }
 .course-dot { display: inline-block; width: 0.65rem; height: 0.65rem; border-radius: 999px; margin-right: 0.45rem; vertical-align: middle; }
+
+.checkin-card { display: flex; flex-direction: column; gap: 0.75rem; }
+.checkin-row { display: flex; flex-direction: column; gap: 0.35rem; }
+.checkin-label { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: #94a3b8; }
+.chip-group { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+.chip {
+  min-height: 44px; padding: 0.45rem 0.85rem; border-radius: 999px;
+  border: 1px solid #334155; background: #0f172a; color: #cbd5e1; font: inherit; font-size: 0.88rem; cursor: pointer;
+}
+.chip.active { border-color: #38bdf8; color: #38bdf8; background: rgba(56, 189, 248, 0.14); font-weight: 600; }
+.gap-badge-btn {
+  width: 100%; min-height: 44px; padding: 0.55rem 0.9rem; border-radius: 0.7rem;
+  border: 1px solid rgba(56, 189, 248, 0.4); background: rgba(56, 189, 248, 0.12); color: #e0f2fe;
+  display: flex; justify-content: space-between; align-items: center; font: inherit; font-weight: 600; cursor: pointer;
+}
+.gap-badge-btn.muted { border-color: #475569; background: #0f172a; color: #cbd5e1; }
+.gap-hint { font-size: 0.78rem; font-weight: 400; color: #94a3b8; }
+.override-panel { display: flex; flex-direction: column; gap: 0.55rem; padding: 0.75rem; border-radius: 0.65rem; background: #0f172a; border: 1px solid #334155; }
+.override-custom { display: flex; gap: 0.5rem; }
+.override-custom input { flex: 1; min-height: 44px; padding: 0.45rem 0.7rem; border-radius: 0.55rem; border: 1px solid #334155; background: #1e293b; color: #f8fafc; font: inherit; }
