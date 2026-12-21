@@ -9,8 +9,9 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "test:watch": "vitest"
+    "test": "vitest run && node --test scripts/verify-zero-network.test.mjs",
+    "test:watch": "vitest",
+    "verify:privacy": "node scripts/verify-zero-network.mjs dist"
   },
   "dependencies": {
     "dexie": "^4.4.7",
