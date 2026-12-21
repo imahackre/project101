@@ -2,8 +2,8 @@ import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   ACTIVE_FOCUS_STORAGE_KEY, clearActiveFocusSession, computeElapsedFocusMinutes, computeNextEmaMultiplier,
-  createActiveFocusSession, loadActiveFocusSession, pauseFocusSession, resumeFocusSession, saveActiveFocusSession,
-  type KeyValueStorage,
+  createActiveFocusSession, formatFocusCountdown, loadActiveFocusSession, pauseFocusSession, resumeFocusSession,
+  saveActiveFocusSession, type KeyValueStorage,
 } from '../engine/focusTimer';
 import { createCourse } from './courses';
 import { createRaquoDatabase, type RaquoDatabase } from './database';
@@ -95,5 +95,13 @@ describe('Focus Timer engine, partial progress, EMA, and crash recovery (US-11 T
     } catch (err) {
       expect((err as Error).message).not.toContain(secret);
     }
+  });
+
+  it('formats focus countdown cleanly across sub-second, minute, and hour boundaries', () => {
+    expect(formatFocusCountdown(0)).toBe('00:00');
+    expect(formatFocusCountdown(-5000)).toBe('00:00');
+    expect(formatFocusCountdown(1)).toBe('00:01');
+    expect(formatFocusCountdown(65_000)).toBe('01:05');
+    expect(formatFocusCountdown(3_661_000)).toBe('1:01:01');
   });
 });
