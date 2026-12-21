@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { CheckInBar } from './components/CheckInBar';
 import { QuickCaptureSheet } from './components/QuickCaptureSheet';
 import { WeeklySchedule } from './components/WeeklySchedule';
 import { createCourse, listCourses, type CourseDraft } from './db/courses';
@@ -8,7 +9,11 @@ import {
 } from './db/fixedBlocks';
 import { openWithMigrationRecovery } from './db/recovery';
 import { createQuickTask, listEligibleOpenTasks, type QuickCaptureDraft } from './db/tasks';
-import type { BinaryFlag, BlockException, Course, FixedBlock, Task, UserSettings } from './db/types';
+import { getLatestTriageSession, recordTriageSession } from './db/triageSessions';
+import type {
+  BinaryFlag, BlockException, ContextTag, Course, EnergyLevel, FixedBlock, Task, UserSettings,
+} from './db/types';
+import { computeCurrentGapBadge, filterTasksForCheckIn } from './engine/checkin';
 import { computeTodayFreeGaps } from './engine/gaps';
 import { getDeviceTimeZone, nowUtcIso, toLocalParts } from './engine/time';
 
@@ -37,6 +42,9 @@ export function App() {
   const [exceptions, setExceptions] = useState<BlockException[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [energy, setEnergy] = useState<EnergyLevel>('medium');
+  const [contextTag, setContextTag] = useState<ContextTag>('campus');
+  const [manualOverride, setManualOverride] = useState<number | null>(null);
   const [captureOpen, setCaptureOpen] = useState(false);
   const [nowIso, setNowIso] = useState<string>(() => nowUtcIso());
 
@@ -49,9 +57,9 @@ export function App() {
         setRecovery({ errorName: opened.errorName, recoveryJson: opened.recoveryJson, suggestedFilename: opened.suggestedFilename });
         return;
       }
-      const [userSettings, savedBlocks, savedExceptions, savedCourses, openTasks] = await Promise.all([
+      const [userSettings, savedBlocks, savedExceptions, savedCourses, openTasks, latestSession] = await Promise.all([
         ensureUserSettings(db), listFixedBlocks(db), db.block_exceptions.toArray(),
-        listCourses(db), listEligibleOpenTasks(db),
+        listCourses(db), listEligibleOpenTasks(db), getLatestTriageSession(db),
       ]);
       if (cancelled) return;
       setSettings(userSettings);
@@ -59,6 +67,10 @@ export function App() {
       setExceptions(savedExceptions);
       setCourses(savedCourses);
       setTasks(openTasks);
+      if (latestSession) {
+        setEnergy(latestSession.energy_level);
+        setContextTag(latestSession.context_tag === 'any' ? 'campus' : latestSession.context_tag);
+      }
     }
     void boot();
     const timer = window.setInterval(() => setNowIso(nowUtcIso()), 60_000);
@@ -70,6 +82,36 @@ export function App() {
       nowIso, timeZone, targetBedtime: settings.target_bedtime, fixedBlocks: blocks, exceptions,
     }) : null
   ), [settings, nowIso, timeZone, blocks, exceptions]);
+
+  const gapBadge = useMemo(() => computeCurrentGapBadge({
+    nowIso, timeZone, targetBedtime: settings?.target_bedtime ?? '23:30',
+    fixedBlocks: blocks, exceptions, manualOverrideMinutes: manualOverride,
+  }), [settings, nowIso, timeZone, blocks, exceptions, manualOverride]);
+
+  const filteredTasks = useMemo(
+    () => filterTasksForCheckIn(tasks, { contextTag, isUsableGap: gapBadge.isUsable }),
+    [tasks, contextTag, gapBadge.isUsable],
+  );
+
+  function logCheckIn(nextEnergy: EnergyLevel, nextContext: ContextTag, nextOverride: number | null) {
+    const nextMinutes = nextOverride ?? gapBadge.availableMinutes;
+    void recordTriageSession(db, { energy_level: nextEnergy, context_tag: nextContext, available_minutes: nextMinutes });
+  }
+
+  function handleSelectEnergy(next: EnergyLevel) {
+    setEnergy(next);
+    logCheckIn(next, contextTag, manualOverride);
+  }
+
+  function handleSelectContext(next: ContextTag) {
+    setContextTag(next);
+    logCheckIn(energy, next, manualOverride);
+  }
+
+  function handleSetOverride(next: number | null) {
+    setManualOverride(next);
+    logCheckIn(energy, contextTag, next);
+  }
 
   async function handleSave(draft: FixedBlockDraft, editingId?: number) {
     const res = await saveFixedBlock(db, draft, editingId);
@@ -119,6 +161,10 @@ export function App() {
 
   return (
     <main className="app-shell">
+      <CheckInBar
+        energy={energy} contextTag={contextTag} gapBadge={gapBadge}
+        onSelectEnergy={handleSelectEnergy} onSelectContext={handleSelectContext} onSetOverride={handleSetOverride}
+      />
       <section className="status-card" aria-label="Today's free gaps">
         <div className="header-row">
           <span className="badge">Raquo &raquo; Offline PWA</span>
@@ -147,10 +193,11 @@ export function App() {
         ) : <p>Loading local schedule...</p>}
       </section>
       <section className="status-card" aria-label="Open candidate tasks">
-        <h2>Ready for triage ({tasks.length})</h2>
-        {tasks.length === 0 ? <p className="empty-note">No open tasks yet. Tap + Quick Capture to add one.</p> : (
+        <h2>Ready for triage ({filteredTasks.length})</h2>
+        {!gapBadge.isUsable && <p className="notice">Under 10m available - showing quick &lt;= 10m items only.</p>}
+        {filteredTasks.length === 0 ? <p className="empty-note">Nothing fits this check-in right now. Tap + Quick Capture or adjust filters.</p> : (
           <div className="day-group">
-            {tasks.map((t) => {
+            {filteredTasks.map((t) => {
               const course = t.course_id !== null ? courseById.get(t.course_id) : undefined;
               return (
                 <div key={t.id} className="block-item">
