@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Course } from '../db/types';
+import type { Course, Goal } from '../db/types';
+import { formatGoalContrastLabel } from '../engine/goalChunker';
 import { toLocalParts } from '../engine/time';
 import type { NowCard } from '../engine/triage';
 
 interface NowDeckProps {
   cards: readonly NowCard[];
   coursesById: ReadonlyMap<number, Course>;
+  goalsById: ReadonlyMap<number, Goal>;
   nowIso: string;
   timeZone: string;
   isUsableGap: boolean;
@@ -28,7 +30,13 @@ function formatCalmDue(dueAt: string | null, nowIso: string, timeZone: string): 
   return dueLocal.date === nowLocal.date ? `Due today ${dueLocal.time}` : `Due ${dueLocal.date} ${dueLocal.time}`;
 }
 
-function formatDurationMeta(card: NowCard): string {
+function formatDurationMeta(card: NowCard, goal?: Goal): string {
+  if (goal) {
+    const contrast = formatGoalContrastLabel(card.suggestedMinutes, goal.total_est_minutes);
+    return card.isStarterSprint
+      ? `Start with ${contrast} \u00b7 ${card.calibratedRemainingMinutes}m calibrated`
+      : contrast;
+  }
   if (card.isStarterSprint) {
     return `Start with ${card.suggestedMinutes}m \u00b7 ${card.calibratedRemainingMinutes}m calibrated total`;
   }
@@ -39,7 +47,7 @@ function formatDurationMeta(card: NowCard): string {
 }
 
 export function NowDeck({
-  cards, coursesById, nowIso, timeZone, isUsableGap, openTaskCount, snoozedCount, busyTaskId,
+  cards, coursesById, goalsById, nowIso, timeZone, isUsableGap, openTaskCount, snoozedCount, busyTaskId,
   onOpenCapture, onStart, onDone, onNotNow, onOpenSnoozed,
 }: NowDeckProps) {
   const trackRef = useRef<HTMLDivElement | null>(null);
@@ -117,6 +125,7 @@ export function NowDeck({
       <div ref={trackRef} className="now-track" onScroll={handleScroll} role="region" aria-label="Swipeable task cards">
         {cards.map((card, idx) => {
           const course = card.task.course_id !== null ? coursesById.get(card.task.course_id) : undefined;
+          const goal = card.task.parent_goal_id !== null ? goalsById.get(card.task.parent_goal_id) : undefined;
           const dueLabel = formatCalmDue(card.task.due_at, nowIso, timeZone);
           return (
             <article key={card.task.id} className={cards.length === 1 ? 'now-card single' : 'now-card'}>
@@ -127,12 +136,15 @@ export function NowDeck({
                     {course && <span className="course-dot" style={{ backgroundColor: course.color_hex }} />}
                     {course ? course.code : card.task.domain === 'errand' ? 'Errand' : 'Study'}
                   </span>
+                  {goal && card.task.session_index !== null && (
+                    <span className="sprint-badge">Session {card.task.session_index} of {goal.total_sessions}</span>
+                  )}
                   {card.isStarterSprint && card.starterSprintLabel && (
                     <span className="sprint-badge">{card.starterSprintLabel}</span>
                   )}
                 </div>
                 <h2 className="now-card-title">{card.task.title}</h2>
-                <p className="now-card-meta">{formatDurationMeta(card)}</p>
+                <p className="now-card-meta">{formatDurationMeta(card, goal)}</p>
                 <p className="block-meta">
                   {card.task.energy_level} energy &middot; {card.task.context_tag}
                   {dueLabel ? ` \u00b7 ${dueLabel}` : ''}
