@@ -18,6 +18,7 @@ import {
   completeFocusSession, detectInterruptedFocusSession, logPartialFocusProgress, type InterruptedFocusPrompt,
 } from './db/focusSessions';
 import { createSpacedGoal, listGoals } from './db/goals';
+import { listTodayTaskEvents, logRecoveryBreak, startTaskWithOverride } from './db/guardrails';
 import {
   completeOnboardingContext, hasCompletedFirstFocusBlock, type OnboardingContextInput,
 } from './db/onboarding';
@@ -29,7 +30,7 @@ import {
 import { createQuickTask, listEligibleOpenTasks, type QuickCaptureDraft } from './db/tasks';
 import { getLatestTriageSession, recordTriageSession } from './db/triageSessions';
 import type {
-  BinaryFlag, BlockException, ContextTag, Course, EnergyLevel, FixedBlock, Goal, Task, UserSettings,
+  BinaryFlag, BlockException, ContextTag, Course, EnergyLevel, FixedBlock, Goal, Task, TaskEvent, UserSettings,
 } from './db/types';
 import { getUserSettings, saveSleepAnchors } from './db/userSettings';
 import { computeCurrentGapBadge } from './engine/checkin';
@@ -39,9 +40,10 @@ import {
 } from './engine/focusTimer';
 import { computeTodayFreeGaps } from './engine/gaps';
 import type { GoalDraft } from './engine/goalChunker';
+import { buildGuardedNowDeck } from './engine/guardrails';
 import type { SleepAnchorDraft } from './engine/sleepAnchors';
 import { getDeviceTimeZone, localDateOf, nowUtcIso, toLocalParts, type UtcIso } from './engine/time';
-import { rankNowCards, type NowCard } from './engine/triage';
+import type { NowCard } from './engine/triage';
 
 interface RecoveryState { errorName: string; recoveryJson: string | null; suggestedFilename: string | null }
 
@@ -69,9 +71,13 @@ export function App() {
   const [courses, setCourses] = useState<Course[]>([]);
   const [goals, setGoals] = useState<Goal[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [allTasks, setAllTasks] = useState<Task[]>([]);
   const [snoozedTasks, setSnoozedTasks] = useState<Task[]>([]);
+  const [todayEvents, setTodayEvents] = useState<TaskEvent[]>([]);
   const [latestSessionId, setLatestSessionId] = useState<number | null>(null);
   const [busyTaskId, setBusyTaskId] = useState<number | null>(null);
+  const [guardrailBusy, setGuardrailBusy] = useState(false);
+  const [backlogOpen, setBacklogOpen] = useState(false);
   const [undoBusy, setUndoBusy] = useState(false);
   const [undoBanner, setUndoBanner] = useState<{ message: string; token: TaskActionUndoToken } | null>(null);
   const [startedNotice, setStartedNotice] = useState<string | null>(null);
@@ -99,9 +105,13 @@ export function App() {
         return;
       }
       const bootNow = nowUtcIso();
-      const [userSettings, savedBlocks, savedExceptions, savedCourses, savedGoals, openTasks, savedSnoozed, latestSession, interrupted, focusDone] = await Promise.all([
+      const [
+        userSettings, savedBlocks, savedExceptions, savedCourses, savedGoals, openTasks,
+        savedSnoozed, savedAllTasks, savedEvents, latestSession, interrupted, focusDone,
+      ] = await Promise.all([
         getUserSettings(db), listFixedBlocks(db), db.block_exceptions.toArray(),
         listCourses(db), listGoals(db), listEligibleOpenTasks(db, bootNow), listSnoozedOpenTasks(db, bootNow),
+        db.tasks.toArray(), listTodayTaskEvents(db, bootNow, timeZone),
         getLatestTriageSession(db), detectInterruptedFocusSession(db, { nowIso: bootNow }), hasCompletedFirstFocusBlock(db),
       ]);
       if (cancelled) return;
@@ -111,7 +121,9 @@ export function App() {
       setCourses(savedCourses);
       setGoals(savedGoals);
       setTasks(openTasks);
+      setAllTasks(savedAllTasks);
       setSnoozedTasks(savedSnoozed);
+      setTodayEvents(savedEvents);
       setNowIso(bootNow);
       setFirstFocusDone(focusDone);
       if (interrupted) setInterruptedFocus(interrupted);
@@ -125,10 +137,15 @@ export function App() {
     const timer = window.setInterval(() => {
       const tickNow = nowUtcIso();
       setNowIso(tickNow);
-      void Promise.all([listEligibleOpenTasks(db, tickNow), listSnoozedOpenTasks(db, tickNow)]).then(([eligible, snoozed]) => {
+      void Promise.all([
+        listEligibleOpenTasks(db, tickNow), listSnoozedOpenTasks(db, tickNow),
+        db.tasks.toArray(), listTodayTaskEvents(db, tickNow, timeZone),
+      ]).then(([eligible, snoozed, everyTask, events]) => {
         if (cancelled) return;
         setTasks(eligible);
         setSnoozedTasks(snoozed);
+        setAllTasks(everyTask);
+        setTodayEvents(events);
       });
     }, 60_000);
     return () => {
@@ -136,7 +153,7 @@ export function App() {
       window.clearInterval(timer);
       if (undoTimerRef.current !== null) window.clearTimeout(undoTimerRef.current);
     };
-  }, []);
+  }, [timeZone]);
 
   const today = useMemo(() => (
     settings ? computeTodayFreeGaps({
@@ -149,12 +166,13 @@ export function App() {
     fixedBlocks: blocks, exceptions, manualOverrideMinutes: manualOverride,
   }), [settings, nowIso, timeZone, blocks, exceptions, manualOverride]);
 
-  const nowCards = useMemo(
-    () => rankNowCards({
-      tasks, courses, nowIso, energy, contextTag,
-      availableMinutes: gapBadge.effectiveMinutes, isUsableGap: gapBadge.isUsable,
+  const guardedDeck = useMemo(
+    () => buildGuardedNowDeck({
+      tasks, allTasks, events: todayEvents, courses, nowIso, timeZone,
+      targetBedtime: settings?.target_bedtime ?? '23:30',
+      energy, contextTag, availableMinutes: gapBadge.effectiveMinutes, isUsableGap: gapBadge.isUsable,
     }),
-    [tasks, courses, nowIso, energy, contextTag, gapBadge.effectiveMinutes, gapBadge.isUsable],
+    [tasks, allTasks, todayEvents, courses, nowIso, timeZone, settings?.target_bedtime, energy, contextTag, gapBadge.effectiveMinutes, gapBadge.isUsable],
   );
 
   function logCheckIn(nextEnergy: EnergyLevel, nextContext: ContextTag, nextOverride: number | null) {
@@ -164,11 +182,14 @@ export function App() {
   }
 
   async function refreshTaskPools(currentNow = nowUtcIso()) {
-    const [eligible, snoozed] = await Promise.all([
+    const [eligible, snoozed, everyTask, events] = await Promise.all([
       listEligibleOpenTasks(db, currentNow), listSnoozedOpenTasks(db, currentNow),
+      db.tasks.toArray(), listTodayTaskEvents(db, currentNow, timeZone),
     ]);
     setTasks(eligible);
     setSnoozedTasks(snoozed);
+    setAllTasks(everyTask);
+    setTodayEvents(events);
     setNowIso(currentNow);
   }
 
@@ -219,23 +240,60 @@ export function App() {
     }
   }
 
+  function launchFocusTimer(task: Task, plannedMinutes: number, startedAt: UtcIso) {
+    const session = createActiveFocusSession({
+      taskId: task.id, sessionId: latestSessionId, plannedMinutes, startedAt,
+    });
+    saveActiveFocusSession(session);
+    dismissUndo();
+    setStartedNotice(null);
+    setInterruptedFocus(null);
+    setActiveFocus({ session, task });
+  }
+
   async function handleStart(card: NowCard) {
     setBusyTaskId(card.task.id);
     try {
       const actionNow = nowUtcIso();
-      await startTaskAction(db, card.task.id, { sessionId: latestSessionId, nowIso: actionNow });
-      const plannedMinutes = Math.max(1, Math.min(600, Math.round(card.suggestedMinutes)));
-      const session = createActiveFocusSession({
-        taskId: card.task.id, sessionId: latestSessionId, plannedMinutes, startedAt: actionNow,
-      });
-      saveActiveFocusSession(session);
-      dismissUndo();
-      setStartedNotice(null);
-      setInterruptedFocus(null);
-      setActiveFocus({ session, task: card.task });
+      const ev = await startTaskAction(db, card.task.id, { sessionId: latestSessionId, nowIso: actionNow });
+      setTodayEvents((prev) => [...prev, ev]);
+      launchFocusTimer(card.task, Math.max(1, Math.min(600, Math.round(card.suggestedMinutes))), actionNow);
     } finally {
       setBusyTaskId(null);
     }
+  }
+
+  async function handleStartBacklogTask(task: Task) {
+    setBusyTaskId(task.id);
+    try {
+      const actionNow = nowUtcIso();
+      const res = await startTaskWithOverride(db, task.id, {
+        sessionId: latestSessionId, nowIso: actionNow, guardrailActive: guardedDeck.state.suppressHighEnergyStudy,
+      });
+      setTodayEvents((prev) => [...prev, ...(res.overrideEvent ? [res.overrideEvent] : []), res.startedEvent]);
+      const course = task.course_id !== null ? courseById.get(task.course_id) : undefined;
+      const mult = course && Number.isFinite(course.ema_time_multiplier) && course.ema_time_multiplier > 0
+        ? course.ema_time_multiplier : 1;
+      launchFocusTimer(task, Math.max(1, Math.min(600, Math.round(task.remaining_minutes * mult))), actionNow);
+    } finally {
+      setBusyTaskId(null);
+    }
+  }
+
+  async function handleLogRecoveryBreak(minutes: number) {
+    setGuardrailBusy(true);
+    try {
+      const actionNow = nowUtcIso();
+      await logRecoveryBreak(db, { minutes, sessionId: latestSessionId, nowIso: actionNow });
+      await refreshTaskPools(actionNow);
+      setStartedNotice(`Logged ${minutes}m recovery break. Ready when you are.`);
+    } finally {
+      setGuardrailBusy(false);
+    }
+  }
+
+  function handleWindDown() {
+    setStartedNotice(`Wind-down started ahead of your ${settings?.target_bedtime ?? '23:30'} bedtime. Tomorrow's tasks can wait.`);
   }
 
   function handleToggleFocusPause(actionNow: UtcIso) {
@@ -342,8 +400,11 @@ export function App() {
     }
   }
 
-  function handleOpenSnoozed() {
-    document.getElementById('snoozed-backlog')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  function handleOpenBacklog() {
+    setBacklogOpen(true);
+    window.requestAnimationFrame(() => {
+      document.getElementById('snoozed-backlog')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
   }
 
   function handleSelectEnergy(next: EnergyLevel) {
@@ -489,14 +550,18 @@ export function App() {
         </div>
       )}
       <NowDeck
-        cards={nowCards} coursesById={courseById} goalsById={goalsById} nowIso={nowIso} timeZone={timeZone}
+        guardrailCard={guardedDeck.guardrailCard} guardrailBusy={guardrailBusy}
+        cards={guardedDeck.taskCards} coursesById={courseById} goalsById={goalsById} nowIso={nowIso} timeZone={timeZone}
         isUsableGap={gapBadge.isUsable} openTaskCount={tasks.length} snoozedCount={snoozedTasks.length} busyTaskId={busyTaskId}
         onOpenCapture={() => setCaptureOpen(true)} onStart={handleStart} onDone={handleDone}
-        onNotNow={handleNotNow} onOpenSnoozed={handleOpenSnoozed}
+        onNotNow={handleNotNow} onLogBreak={(mins) => { void handleLogRecoveryBreak(mins); }}
+        onWindDown={handleWindDown} onOpenBacklog={handleOpenBacklog}
       />
       <SnoozedBacklog
-        id="snoozed-backlog" tasks={snoozedTasks} coursesById={courseById} timeZone={timeZone}
-        busyTaskId={busyTaskId} onUnsnooze={handleUnsnooze}
+        id="snoozed-backlog" openTasks={tasks} snoozedTasks={snoozedTasks} coursesById={courseById} timeZone={timeZone}
+        guardrailActive={guardedDeck.state.suppressHighEnergyStudy} openExpanded={backlogOpen} busyTaskId={busyTaskId}
+        onToggleOpen={() => setBacklogOpen((prev) => !prev)}
+        onStartTask={(task) => { void handleStartBacklogTask(task); }} onUnsnooze={handleUnsnooze}
       />
       <section className="status-card" aria-label="Today's free gaps">
         <div className="header-row">

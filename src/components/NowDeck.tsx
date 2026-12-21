@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Course, Goal } from '../db/types';
 import { formatGoalContrastLabel } from '../engine/goalChunker';
+import type { GuardrailCard } from '../engine/guardrails';
 import { toLocalParts } from '../engine/time';
 import type { NowCard } from '../engine/triage';
 
 interface NowDeckProps {
+  guardrailCard: GuardrailCard | null;
+  guardrailBusy: boolean;
   cards: readonly NowCard[];
   coursesById: ReadonlyMap<number, Course>;
   goalsById: ReadonlyMap<number, Goal>;
@@ -18,7 +21,9 @@ interface NowDeckProps {
   onStart: (card: NowCard) => void;
   onDone: (card: NowCard) => void;
   onNotNow: (card: NowCard) => void;
-  onOpenSnoozed: () => void;
+  onLogBreak: (minutes: number) => void;
+  onWindDown: () => void;
+  onOpenBacklog: () => void;
 }
 
 const DEFAULT_TINY_STEP = 'Open your workspace and spend 2 minutes on the first step.';
@@ -47,13 +52,19 @@ function formatDurationMeta(card: NowCard, goal?: Goal): string {
 }
 
 export function NowDeck({
-  cards, coursesById, goalsById, nowIso, timeZone, isUsableGap, openTaskCount, snoozedCount, busyTaskId,
-  onOpenCapture, onStart, onDone, onNotNow, onOpenSnoozed,
+  guardrailCard, guardrailBusy, cards, coursesById, goalsById, nowIso, timeZone, isUsableGap,
+  openTaskCount, snoozedCount, busyTaskId, onOpenCapture, onStart, onDone, onNotNow,
+  onLogBreak, onWindDown, onOpenBacklog,
 }: NowDeckProps) {
   const trackRef = useRef<HTMLDivElement | null>(null);
-  const deckKey = cards.map((c) => c.task.id).join(',');
+  const deckItemKeys = [
+    ...(guardrailCard ? [`guardrail-${guardrailCard.kind}`] : []),
+    ...cards.map((c) => `task-${c.task.id}`),
+  ];
+  const deckKey = deckItemKeys.join(',');
+  const totalCards = deckItemKeys.length;
   const [scrollState, setScrollState] = useState<{ key: string; index: number }>({ key: deckKey, index: 0 });
-  const activeIndex = scrollState.key === deckKey ? Math.min(scrollState.index, Math.max(0, cards.length - 1)) : 0;
+  const activeIndex = scrollState.key === deckKey ? Math.min(scrollState.index, Math.max(0, totalCards - 1)) : 0;
 
   useEffect(() => {
     trackRef.current?.scrollTo({ left: 0, behavior: 'auto' });
@@ -61,10 +72,10 @@ export function NowDeck({
 
   function handleScroll() {
     const track = trackRef.current;
-    if (!track || cards.length <= 1) return;
+    if (!track || totalCards <= 1) return;
     const firstCard = track.firstElementChild as HTMLElement | null;
     const stride = firstCard ? firstCard.offsetWidth + 12 : track.clientWidth;
-    const next = Math.max(0, Math.min(cards.length - 1, Math.round(track.scrollLeft / Math.max(1, stride))));
+    const next = Math.max(0, Math.min(totalCards - 1, Math.round(track.scrollLeft / Math.max(1, stride))));
     setScrollState({ key: deckKey, index: next });
   }
 
@@ -75,7 +86,7 @@ export function NowDeck({
     setScrollState({ key: deckKey, index });
   }
 
-  if (cards.length === 0) {
+  if (totalCards === 0) {
     if (openTaskCount === 0 && snoozedCount === 0) {
       return (
         <section className="status-card now-empty-card" aria-label="Now recommendations">
@@ -104,7 +115,7 @@ export function NowDeck({
             + Add a quick task
           </button>
           {snoozedCount > 0 && (
-            <button className="btn-ghost" type="button" onClick={onOpenSnoozed}>
+            <button className="btn-ghost" type="button" onClick={onOpenBacklog}>
               View snoozed in Backlog ({snoozedCount})
             </button>
           )}
@@ -118,20 +129,66 @@ export function NowDeck({
       <div className="deck-header">
         <span className="checkin-label">Now &middot; pick one move</span>
         <span className="deck-counter" aria-live="polite">
-          {activeIndex + 1} of {cards.length}
+          {activeIndex + 1} of {totalCards}
         </span>
       </div>
       {!isUsableGap && <p className="notice">Under 10m available - showing quick &lt;= 10m items only.</p>}
       <div ref={trackRef} className="now-track" onScroll={handleScroll} role="region" aria-label="Swipeable task cards">
+        {guardrailCard && (
+          <article
+            key={`guardrail-${guardrailCard.kind}`}
+            className={totalCards === 1 ? 'now-card guardrail-card single' : 'now-card guardrail-card'}
+            aria-label={guardrailCard.title}
+          >
+            <div>
+              <div className="now-card-tags">
+                <span className="rank-pill">#1</span>
+                <span className="guardrail-badge">{guardrailCard.badge}</span>
+              </div>
+              <h2 className="now-card-title">{guardrailCard.title}</h2>
+              <p className="now-card-meta">{guardrailCard.subtitle}</p>
+            </div>
+            <div className="tiny-step-box">
+              <span className="checkin-label">Next calm move</span>
+              <p>{guardrailCard.firstTinyStep}</p>
+            </div>
+            <div className="card-actions" role="group" aria-label="Guardrail actions">
+              {guardrailCard.kind === 'recovery_break' ? (
+                <button
+                  type="button"
+                  className="btn-primary action-start"
+                  disabled={guardrailBusy}
+                  onClick={() => onLogBreak(guardrailCard.suggestedMinutes)}
+                >
+                  Log {guardrailCard.suggestedMinutes}m break
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn-primary action-start"
+                  disabled={guardrailBusy}
+                  onClick={onWindDown}
+                >
+                  Start wind-down
+                </button>
+              )}
+              {(openTaskCount > 0 || snoozedCount > 0) && (
+                <button type="button" className="btn-ghost action-full" onClick={onOpenBacklog}>
+                  Open Backlog
+                </button>
+              )}
+            </div>
+          </article>
+        )}
         {cards.map((card, idx) => {
           const course = card.task.course_id !== null ? coursesById.get(card.task.course_id) : undefined;
           const goal = card.task.parent_goal_id !== null ? goalsById.get(card.task.parent_goal_id) : undefined;
           const dueLabel = formatCalmDue(card.task.due_at, nowIso, timeZone);
           return (
-            <article key={card.task.id} className={cards.length === 1 ? 'now-card single' : 'now-card'}>
+            <article key={card.task.id} className={totalCards === 1 ? 'now-card single' : 'now-card'}>
               <div>
                 <div className="now-card-tags">
-                  <span className="rank-pill">#{idx + 1}</span>
+                  <span className="rank-pill">#{idx + (guardrailCard ? 2 : 1)}</span>
                   <span className="domain-pill">
                     {course && <span className="course-dot" style={{ backgroundColor: course.color_hex }} />}
                     {course ? course.code : card.task.domain === 'errand' ? 'Errand' : 'Study'}
@@ -185,19 +242,19 @@ export function NowDeck({
         })}
       </div>
       <div className="deck-pagination" role="group" aria-label="Now card pagination">
-        {cards.map((card, idx) => (
+        {deckItemKeys.map((itemKey, idx) => (
           <button
-            key={card.task.id}
+            key={itemKey}
             type="button"
             className="deck-dot-btn"
-            aria-label={`Show card ${idx + 1} of ${cards.length}`}
+            aria-label={`Show card ${idx + 1} of ${totalCards}`}
             aria-pressed={idx === activeIndex}
             onClick={() => scrollToCard(idx)}
           >
             <span className={idx === activeIndex ? 'deck-dot active' : 'deck-dot'} />
           </button>
         ))}
-        <span className="deck-counter">{activeIndex + 1} of {cards.length}</span>
+        <span className="deck-counter">{activeIndex + 1} of {totalCards}</span>
       </div>
     </section>
   );

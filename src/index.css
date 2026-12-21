@@ -226,3 +226,13 @@ p { margin: 0 0 0.75rem; line-height: 1.5; color: #cbd5e1; }
 }
 .step-pill.done { background-color: rgba(45, 212, 191, 0.14); border-color: rgba(45, 212, 191, 0.4); color: #5eead4; }
 .step-pill.active { background-color: rgba(56, 189, 248, 0.14); border-color: rgba(56, 189, 248, 0.45); color: #38bdf8; }
+.guardrail-card {
+  border-color: rgba(45, 212, 191, 0.45);
+  background: linear-gradient(180deg, #1e293b 0%, #172538 100%);
+}
+.guardrail-badge {
+  font-size: 0.76rem; font-weight: 600; padding: 0.25rem 0.65rem; border-radius: 999px;
+  background-color: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.4); color: #7dd3fc;
+}
+.action-full { grid-column: 1 / -1; }
+.backlog-group { margin-top: 0.85rem; }
