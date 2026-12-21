@@ -9,7 +9,13 @@ interface NowDeckProps {
   nowIso: string;
   timeZone: string;
   isUsableGap: boolean;
+  snoozedCount: number;
+  busyTaskId: number | null;
   onOpenCapture: () => void;
+  onStart: (card: NowCard) => void;
+  onDone: (card: NowCard) => void;
+  onNotNow: (card: NowCard) => void;
+  onOpenSnoozed: () => void;
 }
 
 const DEFAULT_TINY_STEP = 'Open your workspace and spend 2 minutes on the first step.';
@@ -31,7 +37,10 @@ function formatDurationMeta(card: NowCard): string {
   return `${card.calibratedRemainingMinutes}m`;
 }
 
-export function NowDeck({ cards, coursesById, nowIso, timeZone, isUsableGap, onOpenCapture }: NowDeckProps) {
+export function NowDeck({
+  cards, coursesById, nowIso, timeZone, isUsableGap, snoozedCount, busyTaskId,
+  onOpenCapture, onStart, onDone, onNotNow, onOpenSnoozed,
+}: NowDeckProps) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const deckKey = cards.map((c) => c.task.id).join(',');
   const [scrollState, setScrollState] = useState<{ key: string; index: number }>({ key: deckKey, index: 0 });
@@ -67,9 +76,16 @@ export function NowDeck({ cards, coursesById, nowIso, timeZone, isUsableGap, onO
             ? 'No open tasks match your current energy and context. Capture a quick move or switch filters above.'
             : 'Under 10m available. Capture a quick <= 10m step or adjust your gap above.'}
         </p>
-        <button className="btn-primary" type="button" onClick={onOpenCapture}>
-          + Add a quick task
-        </button>
+        <div className="row-actions">
+          <button className="btn-primary" type="button" onClick={onOpenCapture}>
+            + Add a quick task
+          </button>
+          {snoozedCount > 0 && (
+            <button className="btn-ghost" type="button" onClick={onOpenSnoozed}>
+              View snoozed in Backlog ({snoozedCount})
+            </button>
+          )}
+        </div>
       </section>
     );
   }
@@ -110,6 +126,32 @@ export function NowDeck({ cards, coursesById, nowIso, timeZone, isUsableGap, onO
               <div className="tiny-step-box">
                 <span className="checkin-label">First 2-Minute Action</span>
                 <p>{card.task.first_tiny_step ?? DEFAULT_TINY_STEP}</p>
+              </div>
+              <div className="card-actions" role="group" aria-label="Card actions">
+                <button
+                  type="button"
+                  className="btn-primary action-start"
+                  disabled={busyTaskId === card.task.id}
+                  onClick={() => onStart(card)}
+                >
+                  Start
+                </button>
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  disabled={busyTaskId === card.task.id}
+                  onClick={() => onDone(card)}
+                >
+                  Done
+                </button>
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  disabled={busyTaskId === card.task.id}
+                  onClick={() => onNotNow(card)}
+                >
+                  Not Now
+                </button>
               </div>
             </article>
           );
