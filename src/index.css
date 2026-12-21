@@ -138,3 +138,44 @@ p { margin: 0 0 0.75rem; line-height: 1.5; color: #cbd5e1; }
 .override-panel { display: flex; flex-direction: column; gap: 0.55rem; padding: 0.75rem; border-radius: 0.65rem; background: #0f172a; border: 1px solid #334155; }
 .override-custom { display: flex; gap: 0.5rem; }
 .override-custom input { flex: 1; min-height: 44px; padding: 0.45rem 0.7rem; border-radius: 0.55rem; border: 1px solid #334155; background: #1e293b; color: #f8fafc; font: inherit; }
+
+.app-topbar { margin-bottom: 0; }
+.now-deck-section { display: flex; flex-direction: column; gap: 0.7rem; }
+.deck-header { display: flex; justify-content: space-between; align-items: center; }
+.deck-counter { font-size: 0.82rem; color: #94a3b8; font-weight: 600; }
+.now-track {
+  display: flex; gap: 0.75rem; overflow-x: auto; scroll-snap-type: x mandatory;
+  scroll-behavior: smooth; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding-bottom: 0.2rem;
+}
+.now-track::-webkit-scrollbar { display: none; }
+.now-card {
+  flex: 0 0 88%; scroll-snap-align: start; min-height: 16.5rem;
+  display: flex; flex-direction: column; justify-content: space-between; gap: 0.9rem;
+  background-color: #1e293b; border: 1px solid #334155; border-radius: 1rem; padding: 1.25rem;
+}
+.now-card.single { flex: 0 0 100%; }
+.now-card-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; margin-bottom: 0.75rem; }
+.rank-pill, .domain-pill {
+  font-size: 0.78rem; font-weight: 600; padding: 0.25rem 0.6rem; border-radius: 999px;
+  background-color: #0f172a; border: 1px solid #334155; color: #cbd5e1;
+}
+.sprint-badge {
+  font-size: 0.76rem; font-weight: 600; padding: 0.25rem 0.65rem; border-radius: 999px;
+  background-color: rgba(45, 212, 191, 0.14); border: 1px solid rgba(45, 212, 191, 0.4); color: #5eead4;
+}
+.now-card-title { margin: 0 0 0.45rem; font-size: 1.35rem; line-height: 1.25; color: #f8fafc; }
+.now-card-meta { margin: 0 0 0.2rem; font-size: 0.92rem; color: #e2e8f0; font-weight: 500; }
+.tiny-step-box {
+  display: flex; flex-direction: column; gap: 0.3rem; padding: 0.85rem 0.95rem;
+  border-radius: 0.75rem; background-color: #0f172a; border: 1px solid #334155;
+}
+.tiny-step-box p { margin: 0; font-size: 0.95rem; color: #f1f5f9; }
+.now-empty-card { display: flex; flex-direction: column; align-items: flex-start; gap: 0.45rem; }
+.now-empty-card h2, .now-empty-card .badge { margin-bottom: 0; }
+.deck-pagination { display: flex; align-items: center; justify-content: center; gap: 0.25rem; }
+.deck-dot-btn {
+  min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center;
+  background: transparent; border: none; padding: 0; cursor: pointer;
+}
+.deck-dot { width: 0.5rem; height: 0.5rem; border-radius: 999px; background-color: #475569; transition: width 0.15s ease, background-color 0.15s ease; }
+.deck-dot.active { width: 1.35rem; background-color: #38bdf8; }
