@@ -32,6 +32,9 @@ import {
 import { createSpacedGoal, listGoals } from './db/goals';
 import { listTodayTaskEvents, logRecoveryBreak, startTaskWithOverride } from './db/guardrails';
 import {
+  completeMovementReset, dismissMovementResetForToday, undoMovementEvent, type MovementUndoToken,
+} from './db/movement';
+import {
   completeOnboardingContext, hasCompletedFirstFocusBlock, type OnboardingContextInput,
 } from './db/onboarding';
 import { openWithMigrationRecovery } from './db/recovery';
@@ -54,6 +57,7 @@ import {
 import { computeTodayFreeGaps } from './engine/gaps';
 import type { GoalDraft } from './engine/goalChunker';
 import { buildGuardedNowDeck } from './engine/guardrails';
+import type { MovementCard } from './engine/movement';
 import type { SleepAnchorDraft } from './engine/sleepAnchors';
 import { getDeviceTimeZone, localDateOf, nowUtcIso, toLocalParts, type UtcIso } from './engine/time';
 import type { NowCard } from './engine/triage';
@@ -66,7 +70,7 @@ import {
 } from './privacy/storagePersistence';
 
 interface RecoveryState { errorName: string; recoveryJson: string | null; suggestedFilename: string | null }
-type UndoToken = TaskActionUndoToken | BlockExceptionUndoToken | DeadlinePushUndoToken;
+type UndoToken = TaskActionUndoToken | BlockExceptionUndoToken | DeadlinePushUndoToken | MovementUndoToken;
 
 function formatMinutes(minutes: number): string {
   const h = Math.floor(minutes / 60);
@@ -120,6 +124,7 @@ export function App() {
   const [latestSessionId, setLatestSessionId] = useState<number | null>(null);
   const [busyTaskId, setBusyTaskId] = useState<number | null>(null);
   const [guardrailBusy, setGuardrailBusy] = useState(false);
+  const [movementBusy, setMovementBusy] = useState(false);
   const [activeTab, setActiveTab] = useState<AppTab>('now');
   const [backlogFilter, setBacklogFilter] = useState<BacklogFilter>('open');
   const [undoBusy, setUndoBusy] = useState(false);
@@ -356,6 +361,34 @@ export function App() {
     setStartedNotice(`Wind-down started ahead of your ${settings?.target_bedtime ?? '23:30'} bedtime. Tomorrow's tasks can wait.`);
   }
 
+  async function handleCompleteMovement(card: MovementCard) {
+    setMovementBusy(true);
+    try {
+      const actionNow = nowUtcIso();
+      const res = await completeMovementReset(db, {
+        minutes: card.suggestedMinutes, sessionId: latestSessionId, nowIso: actionNow,
+      });
+      setStartedNotice(null);
+      await refreshTaskPools(actionNow);
+      showUndo(`Completed ${card.title} (${card.suggestedMinutes}m)`, res.undo);
+    } finally {
+      setMovementBusy(false);
+    }
+  }
+
+  async function handleDismissMovement(card: MovementCard) {
+    setMovementBusy(true);
+    try {
+      const actionNow = nowUtcIso();
+      const res = await dismissMovementResetForToday(db, { sessionId: latestSessionId, nowIso: actionNow });
+      setStartedNotice(null);
+      await refreshTaskPools(actionNow);
+      showUndo(`Hid ${card.title} for today`, res.undo);
+    } finally {
+      setMovementBusy(false);
+    }
+  }
+
   function handleToggleFocusPause(actionNow: UtcIso) {
     if (!activeFocus) return;
     const next = activeFocus.session.pausedAt
@@ -449,6 +482,10 @@ export function App() {
         setNowIso(nowUtcIso());
       } else if (undoBanner.token.kind === 'deadline_pushed') {
         await undoDeadlinePush(db, undoBanner.token);
+        setUndoBanner(null);
+        await refreshTaskPools();
+      } else if (undoBanner.token.kind === 'movement_event') {
+        await undoMovementEvent(db, undoBanner.token);
         setUndoBanner(null);
         await refreshTaskPools();
       } else {
@@ -786,11 +823,13 @@ export function App() {
           />
           <NowDeck
             guardrailCard={guardedDeck.guardrailCard} guardrailBusy={guardrailBusy}
+            movementCard={guardedDeck.movementCard} movementBusy={movementBusy}
             cards={guardedDeck.taskCards} coursesById={courseById} goalsById={goalsById} nowIso={nowIso} timeZone={timeZone}
             isUsableGap={gapBadge.isUsable} openTaskCount={tasks.length} snoozedCount={snoozedTasks.length} busyTaskId={busyTaskId}
             onOpenCapture={() => setCaptureOpen(true)} onStart={handleStart} onDone={handleDone}
             onNotNow={handleNotNow} onPushDeadline={setDeadlineTask} onLogBreak={(mins) => { void handleLogRecoveryBreak(mins); }}
-            onWindDown={handleWindDown} onOpenBacklog={handleOpenBacklog}
+            onWindDown={handleWindDown} onCompleteMovement={(card) => { void handleCompleteMovement(card); }}
+            onDismissMovement={(card) => { void handleDismissMovement(card); }} onOpenBacklog={handleOpenBacklog}
           />
           {storageReport && shouldShowStorageReminder({
             onboardingCompleted: settings?.onboarding_completed === 1, firstFocusDone,

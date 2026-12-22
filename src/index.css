@@ -272,3 +272,11 @@ p { margin: 0 0 0.75rem; line-height: 1.5; color: #cbd5e1; }
   display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem;
   padding: 1rem; border-radius: 0.75rem; background: #0f172a; border: 1px solid #334155; margin-top: 0.75rem;
 }
+.movement-card {
+  border-color: rgba(52, 211, 153, 0.42);
+  background: linear-gradient(180deg, #1e293b 0%, #14282b 100%);
+}
+.movement-badge {
+  font-size: 0.76rem; font-weight: 600; padding: 0.25rem 0.65rem; border-radius: 999px;
+  background-color: rgba(52, 211, 153, 0.14); border: 1px solid rgba(52, 211, 153, 0.42); color: #6ee7b7;
+}
