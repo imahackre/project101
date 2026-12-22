@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Course, Goal, Task } from '../db/types';
 import { formatGoalContrastLabel } from '../engine/goalChunker';
 import type { GuardrailCard } from '../engine/guardrails';
+import type { MovementCard } from '../engine/movement';
 import { toLocalParts } from '../engine/time';
 import type { NowCard } from '../engine/triage';
 import type { BacklogFilter } from '../engine/views';
@@ -9,6 +10,8 @@ import type { BacklogFilter } from '../engine/views';
 interface NowDeckProps {
   guardrailCard: GuardrailCard | null;
   guardrailBusy: boolean;
+  movementCard: MovementCard | null;
+  movementBusy: boolean;
   cards: readonly NowCard[];
   coursesById: ReadonlyMap<number, Course>;
   goalsById: ReadonlyMap<number, Goal>;
@@ -25,6 +28,8 @@ interface NowDeckProps {
   onPushDeadline: (task: Task) => void;
   onLogBreak: (minutes: number) => void;
   onWindDown: () => void;
+  onCompleteMovement: (card: MovementCard) => void;
+  onDismissMovement: (card: MovementCard) => void;
   onOpenBacklog: (filter?: BacklogFilter) => void;
 }
 
@@ -54,15 +59,17 @@ function formatDurationMeta(card: NowCard, goal?: Goal): string {
 }
 
 export function NowDeck({
-  guardrailCard, guardrailBusy, cards, coursesById, goalsById, nowIso, timeZone, isUsableGap,
+  guardrailCard, guardrailBusy, movementCard, movementBusy, cards, coursesById, goalsById, nowIso, timeZone, isUsableGap,
   openTaskCount, snoozedCount, busyTaskId, onOpenCapture, onStart, onDone, onNotNow,
-  onPushDeadline, onLogBreak, onWindDown, onOpenBacklog,
+  onPushDeadline, onLogBreak, onWindDown, onCompleteMovement, onDismissMovement, onOpenBacklog,
 }: NowDeckProps) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const deckItemKeys = [
     ...(guardrailCard ? [`guardrail-${guardrailCard.kind}`] : []),
+    ...(movementCard ? [`movement-${movementCard.kind}`] : []),
     ...cards.map((c) => `task-${c.task.id}`),
   ];
+  const leadingSpecialCount = (guardrailCard ? 1 : 0) + (movementCard ? 1 : 0);
   const deckKey = deckItemKeys.join(',');
   const totalCards = deckItemKeys.length;
   const [scrollState, setScrollState] = useState<{ key: string; index: number }>({ key: deckKey, index: 0 });
@@ -182,6 +189,47 @@ export function NowDeck({
             </div>
           </article>
         )}
+        {movementCard && (
+          <article
+            key={`movement-${movementCard.kind}`}
+            className={totalCards === 1 ? 'now-card movement-card single' : 'now-card movement-card'}
+            aria-label={movementCard.title}
+          >
+            <div>
+              <div className="now-card-tags">
+                <span className="rank-pill">#{guardrailCard ? 2 : 1}</span>
+                <span className="movement-badge">{movementCard.badge}</span>
+                <span className="domain-pill">Optional &middot; {movementCard.suggestedMinutes}m</span>
+              </div>
+              <h2 className="now-card-title">{movementCard.title}</h2>
+              <p className="now-card-meta">{movementCard.subtitle}</p>
+            </div>
+            <div className="tiny-step-box">
+              <span className="checkin-label">First 2-Minute Action</span>
+              <p>{movementCard.firstTinyStep}</p>
+            </div>
+            <div className="card-actions" role="group" aria-label="Movement reset actions">
+              <button
+                type="button"
+                className="btn-primary action-start"
+                disabled={movementBusy}
+                onClick={() => onCompleteMovement(movementCard)}
+              >
+                {movementCard.kind === 'campus_walk'
+                  ? `Complete ${movementCard.suggestedMinutes}m walk`
+                  : `Complete ${movementCard.suggestedMinutes}m workout`}
+              </button>
+              <button
+                type="button"
+                className="btn-ghost action-full"
+                disabled={movementBusy}
+                onClick={() => onDismissMovement(movementCard)}
+              >
+                Not today
+              </button>
+            </div>
+          </article>
+        )}
         {cards.map((card, idx) => {
           const course = card.task.course_id !== null ? coursesById.get(card.task.course_id) : undefined;
           const goal = card.task.parent_goal_id !== null ? goalsById.get(card.task.parent_goal_id) : undefined;
@@ -190,7 +238,7 @@ export function NowDeck({
             <article key={card.task.id} className={totalCards === 1 ? 'now-card single' : 'now-card'}>
               <div>
                 <div className="now-card-tags">
-                  <span className="rank-pill">#{idx + (guardrailCard ? 2 : 1)}</span>
+                  <span className="rank-pill">#{idx + 1 + leadingSpecialCount}</span>
                   <span className="domain-pill">
                     {course && <span className="course-dot" style={{ backgroundColor: course.color_hex }} />}
                     {course ? course.code : card.task.domain === 'errand' ? 'Errand' : 'Study'}
