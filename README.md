@@ -33,3 +33,13 @@ npm run preview -- --host
 ## Static HTTPS hosting and security headers
 
 Production HTTPS security headers (`Content-Security-Policy` with `connect-src 'none'` on app routes and `connect-src 'self'` on `/sw.js`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy`, `Strict-Transport-Security`, and `X-Frame-Options: DENY`) are configured in `public/_headers` (Cloudflare Pages) and `vercel.json` (Vercel), mirrored locally by `npm run preview`, and verified in CI via `npm run verify:privacy` (see [docs/PRIVACY_VERIFICATION.md](./docs/PRIVACY_VERIFICATION.md)).
+
+## Personal unsigned iOS `.ipa` (`EN-04`)
+
+Raquo wraps the built `dist/` bundle with Capacitor (`capacitor.config.ts` and `ios/`) and compiles an unsigned `.ipa` on GitHub Actions `macos-latest` (`CODE_SIGNING_ALLOWED=NO`, zero Apple credentials in Git) via [`.github/workflows/build-ios-ipa.yml`](./.github/workflows/build-ios-ipa.yml).
+
+1. Open the repository **Actions** tab on GitHub and select **Build Unsigned iOS IPA** (runs automatically on app pushes to `main`, or click **Run workflow** anytime).
+2. Download the **`Raquo-unsigned-ipa`** artifact and unzip `Raquo-unsigned.ipa`.
+3. Sideload `Raquo-unsigned.ipa` onto your iPhone using SideStore, AltStore, or Sideloadly (free Apple IDs require a 7-day refresh).
+
+To resync local `dist/` assets into `ios/` on Linux, run `npm run cap:sync`.
