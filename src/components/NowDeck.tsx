@@ -4,6 +4,7 @@ import { formatGoalContrastLabel } from '../engine/goalChunker';
 import type { GuardrailCard } from '../engine/guardrails';
 import { toLocalParts } from '../engine/time';
 import type { NowCard } from '../engine/triage';
+import type { BacklogFilter } from '../engine/views';
 
 interface NowDeckProps {
   guardrailCard: GuardrailCard | null;
@@ -23,7 +24,7 @@ interface NowDeckProps {
   onNotNow: (card: NowCard) => void;
   onLogBreak: (minutes: number) => void;
   onWindDown: () => void;
-  onOpenBacklog: () => void;
+  onOpenBacklog: (filter?: BacklogFilter) => void;
 }
 
 const DEFAULT_TINY_STEP = 'Open your workspace and spend 2 minutes on the first step.';
@@ -115,7 +116,7 @@ export function NowDeck({
             + Add a quick task
           </button>
           {snoozedCount > 0 && (
-            <button className="btn-ghost" type="button" onClick={onOpenBacklog}>
+            <button className="btn-ghost" type="button" onClick={() => onOpenBacklog('snoozed')}>
               View snoozed in Backlog ({snoozedCount})
             </button>
           )}
@@ -173,7 +174,7 @@ export function NowDeck({
                 </button>
               )}
               {(openTaskCount > 0 || snoozedCount > 0) && (
-                <button type="button" className="btn-ghost action-full" onClick={onOpenBacklog}>
+                <button type="button" className="btn-ghost action-full" onClick={() => onOpenBacklog('open')}>
                   Open Backlog
                 </button>
               )}

@@ -4,6 +4,7 @@ import {
   type FixedBlockDraft, type FixedBlockValidationErrors, type SaveFixedBlockResult,
 } from '../db/fixedBlocks';
 import type { BinaryFlag, BlockType, DayOfWeek, FixedBlock, LocationTag } from '../db/types';
+import { buildWeeklyScheduleView, type ScheduleVisibility } from '../engine/views';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
 const BLOCK_TYPES: readonly BlockType[] = ['class', 'workout', 'org', 'personal'];
@@ -26,6 +27,9 @@ export function WeeklySchedule({ blocks, onSave, onToggleActive, onDelete }: Wee
   const [errors, setErrors] = useState<FixedBlockValidationErrors>({});
   const [notice, setNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [visibility, setVisibility] = useState<ScheduleVisibility>('active');
+
+  const scheduleView = useMemo(() => buildWeeklyScheduleView(blocks, visibility), [blocks, visibility]);
 
   const liveOverlaps = useMemo(
     () => findOverlappingFixedBlocks(draft, blocks, editingId ?? undefined),
@@ -105,28 +109,36 @@ export function WeeklySchedule({ blocks, onSave, onToggleActive, onDelete }: Wee
       </form>
       {blocks.length === 0 ? <p className="empty-note">No fixed blocks yet. Add a class or routine above.</p> : (
         <div className="day-list">
-          {DAYS.map((day, idx) => {
-            const dayBlocks = blocks.filter((b) => b.day_of_week === idx);
-            if (dayBlocks.length === 0) return null;
-            return (
-              <div key={day} className="day-group">
-                <h3>{day}</h3>
-                {dayBlocks.map((b) => (
-                  <div key={b.id} className={`block-item${b.is_active === 0 ? ' inactive' : ''}`}>
-                    <div>
-                      <strong>{b.title}</strong>
-                      <p className="block-meta">{b.start_time}-{b.end_time} &middot; {b.block_type} &middot; {b.location_tag}</p>
-                    </div>
-                    <div className="row-actions">
-                      <button className="btn-ghost" type="button" aria-pressed={b.is_active === 1} onClick={() => { void onToggleActive(b.id, b.is_active === 1 ? 0 : 1); }}>{b.is_active === 1 ? 'Active' : 'Paused'}</button>
-                      <button className="btn-ghost" type="button" onClick={() => startEdit(b)}>Edit</button>
-                      <button className="btn-ghost" type="button" onClick={() => { void onDelete(b.id); }}>Delete</button>
-                    </div>
+          {scheduleView.pausedCount > 0 && (
+            <div className="segmented" role="group" aria-label="Schedule block visibility">
+              <button type="button" className={visibility === 'active' ? 'seg-btn active' : 'seg-btn'} onClick={() => setVisibility('active')}>
+                Active ({scheduleView.activeCount})
+              </button>
+              <button type="button" className={visibility === 'all' ? 'seg-btn active' : 'seg-btn'} onClick={() => setVisibility('all')}>
+                All ({scheduleView.totalCount})
+              </button>
+            </div>
+          )}
+          {scheduleView.groups.length === 0 ? (
+            <p className="empty-note">No active fixed blocks right now. Switch to All to reactivate a paused block, or add one above.</p>
+          ) : scheduleView.groups.map((group) => (
+            <div key={group.label} className="day-group">
+              <h3>{group.label}</h3>
+              {group.blocks.map((b) => (
+                <div key={b.id} className={`block-item${b.is_active === 0 ? ' inactive' : ''}`}>
+                  <div>
+                    <strong>{b.title}</strong>
+                    <p className="block-meta">{b.start_time}-{b.end_time} &middot; {b.block_type} &middot; {b.location_tag}</p>
                   </div>
-                ))}
-              </div>
-            );
-          })}
+                  <div className="row-actions">
+                    <button className="btn-ghost" type="button" aria-pressed={b.is_active === 1} onClick={() => { void onToggleActive(b.id, b.is_active === 1 ? 0 : 1); }}>{b.is_active === 1 ? 'Active' : 'Paused'}</button>
+                    <button className="btn-ghost" type="button" onClick={() => startEdit(b)}>Edit</button>
+                    <button className="btn-ghost" type="button" onClick={() => { void onDelete(b.id); }}>Delete</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ))}
         </div>
       )}
     </section>
