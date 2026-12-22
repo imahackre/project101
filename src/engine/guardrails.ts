@@ -1,5 +1,6 @@
 import type { Task, TaskEvent } from '../db/types';
 import { resolveBedtimeCutoffMinute } from './gaps';
+import { selectMovementResetCard, type MovementCard } from './movement';
 import { isUtcIso, isoToEpochMinutes, localDateOf, type HHMM, type UtcIso } from './time';
 import { MAX_NOW_CARDS, rankNowCards, type NowCard, type RankNowCardsInput } from './triage';
 
@@ -25,7 +26,7 @@ export interface BuildGuardedNowDeckInput extends RankNowCardsInput {
   timeZone: string; targetBedtime: HHMM; events: readonly TaskEvent[]; allTasks?: readonly Task[];
 }
 export interface GuardedNowDeckResult {
-  guardrailCard: GuardrailCard | null; taskCards: NowCard[]; state: GuardrailState;
+  guardrailCard: GuardrailCard | null; movementCard: MovementCard | null; taskCards: NowCard[]; state: GuardrailState;
 }
 
 const isHighFocusStudy = (task: Task | undefined): boolean =>
@@ -101,12 +102,17 @@ export function buildGuardedNowDeck(input: BuildGuardedNowDeckInput): GuardedNow
       }
       : null;
 
+  const movementCard = selectMovementResetCard({
+    energy: input.energy, contextTag: input.contextTag, availableMinutes: input.availableMinutes,
+    events: input.events, nowIso: input.nowIso, timeZone: input.timeZone, suppressed: guardrailCard !== null,
+  });
   const candidateTasks = state.suppressHighEnergyStudy
     ? input.tasks.filter((t) => !isHighFocusStudy(t))
     : input.tasks;
   const limit = Math.max(0, Math.min(MAX_NOW_CARDS, Math.floor(input.maxCards ?? MAX_NOW_CARDS)));
+  const reserved = (guardrailCard ? 1 : 0) + (movementCard ? 1 : 0);
   const taskCards = rankNowCards({
-    ...input, tasks: candidateTasks, maxCards: guardrailCard ? Math.max(0, limit - 1) : limit,
+    ...input, tasks: candidateTasks, maxCards: Math.max(0, limit - reserved),
   });
-  return { guardrailCard, taskCards, state };
+  return { guardrailCard, movementCard, taskCards, state };
 }
