@@ -1,7 +1,7 @@
 import type { Task, TaskEvent } from '../db/types';
 import { resolveBedtimeCutoffMinute } from './gaps';
 import { selectMovementResetCard, type MovementCard } from './movement';
-import { isUtcIso, isoToEpochMinutes, localDateOf, type HHMM, type UtcIso } from './time';
+import { formatTime12h, isUtcIso, isoToEpochMinutes, localDateOf, type HHMM, type UtcIso } from './time';
 import { MAX_NOW_CARDS, rankNowCards, type NowCard, type RankNowCardsInput } from './triage';
 
 export const BEDTIME_PROTECTION_MINUTES = 60;
@@ -20,10 +20,12 @@ export interface GuardrailState {
   continuousHighFocusMinutes: number; suppressHighEnergyStudy: boolean; activeKind: GuardrailCardKind | null;
 }
 export interface EvaluateGuardrailsInput {
-  nowIso: UtcIso; timeZone: string; targetBedtime: HHMM; events: readonly TaskEvent[]; tasks: readonly Task[];
+  nowIso: UtcIso; timeZone: string; targetBedtime: HHMM; anchorWakeEarliest?: HHMM;
+  events: readonly TaskEvent[]; tasks: readonly Task[];
 }
 export interface BuildGuardedNowDeckInput extends RankNowCardsInput {
-  timeZone: string; targetBedtime: HHMM; events: readonly TaskEvent[]; allTasks?: readonly Task[];
+  timeZone: string; targetBedtime: HHMM; anchorWakeEarliest?: HHMM;
+  events: readonly TaskEvent[]; allTasks?: readonly Task[];
 }
 export interface GuardedNowDeckResult {
   guardrailCard: GuardrailCard | null; movementCard: MovementCard | null; taskCards: NowCard[]; state: GuardrailState;
@@ -69,7 +71,9 @@ export function computeContinuousHighFocusMinutes(input: {
 }
 
 export function evaluateGuardrails(input: EvaluateGuardrailsInput): GuardrailState {
-  const minutesToBedtime = resolveBedtimeCutoffMinute(input.nowIso, input.targetBedtime, input.timeZone) - isoToEpochMinutes(input.nowIso);
+  const minutesToBedtime = resolveBedtimeCutoffMinute(
+    input.nowIso, input.targetBedtime, input.timeZone, input.anchorWakeEarliest,
+  ) - isoToEpochMinutes(input.nowIso);
   const bedtimeActive = minutesToBedtime <= BEDTIME_PROTECTION_MINUTES;
   const continuousHighFocusMinutes = computeContinuousHighFocusMinutes(input);
   const recoveryActive = continuousHighFocusMinutes >= RECOVERY_FOCUS_THRESHOLD_MINUTES;
@@ -84,12 +88,13 @@ export function evaluateGuardrails(input: EvaluateGuardrailsInput): GuardrailSta
 export function buildGuardedNowDeck(input: BuildGuardedNowDeckInput): GuardedNowDeckResult {
   const state = evaluateGuardrails({
     nowIso: input.nowIso, timeZone: input.timeZone, targetBedtime: input.targetBedtime,
+    anchorWakeEarliest: input.anchorWakeEarliest,
     events: input.events, tasks: input.allTasks ?? input.tasks,
   });
   const guardrailCard: GuardrailCard | null = state.activeKind === 'nightly_reset'
     ? {
       kind: 'nightly_reset', badge: 'Bedtime Protection', title: 'Nightly Reset',
-      subtitle: `Within 60m of your ${input.targetBedtime} bedtime. High-focus study is paused for tonight.`,
+      subtitle: `Within 60m of your ${formatTime12h(input.targetBedtime)} bedtime. High-focus study is paused for tonight.`,
       firstTinyStep: 'Close study tabs, glance at tomorrow calmly, and start winding down.',
       suggestedMinutes: DEFAULT_RECOVERY_BREAK_MINUTES,
     }

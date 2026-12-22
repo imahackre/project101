@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addLocalDays, epochMinutesToIso, formatHHMM, getDeviceTimeZone, isLocalDate, isUtcIso,
-  isoToEpochMinutes, localDateOf, localDateTimeToEpochMinutes, localDayLengthMinutes,
+  addLocalDays, epochMinutesToIso, formatHHMM, formatTime12h, formatTimeRange12h, getDeviceTimeZone,
+  isLocalDate, isUtcIso, isoToEpochMinutes, localDateOf, localDateTimeToEpochMinutes, localDayLengthMinutes,
   localDayOfWeek, nowUtcIso, parseHHMM, toLocalParts,
 } from './time';
 
@@ -31,6 +31,20 @@ describe('UTC ISO-8601, epoch-minute, and local-day time helpers (NFR-05)', () =
     expect(() => formatHHMM(-1)).toThrow(RangeError);
     expect(() => formatHHMM(1440)).toThrow(RangeError);
     expect(() => epochMinutesToIso(1.5)).toThrow(RangeError);
+  });
+
+  it('formats HH:MM times and ranges into 12-hour AM/PM strings', () => {
+    expect(formatTime12h('00:00')).toBe('12:00 AM');
+    expect(formatTime12h('00:30')).toBe('12:30 AM');
+    expect(formatTime12h('07:05')).toBe('7:05 AM');
+    expect(formatTime12h('12:00')).toBe('12:00 PM');
+    expect(formatTime12h('12:45')).toBe('12:45 PM');
+    expect(formatTime12h('14:00')).toBe('2:00 PM');
+    expect(formatTime12h('23:30')).toBe('11:30 PM');
+    expect(formatTime12h('23:59')).toBe('11:59 PM');
+    expect(formatTime12h('invalid')).toBe('invalid');
+    expect(formatTimeRange12h('14:00', '15:30')).toBe('2:00 PM–3:30 PM');
+    expect(formatTimeRange12h('10:00', '12:00', ' – ')).toBe('10:00 AM – 12:00 PM');
   });
 
   it('computes calendar day shifts and 0=Mon..6=Sun day_of_week', () => {

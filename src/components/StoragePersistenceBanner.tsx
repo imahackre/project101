@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Download, HardDrive, X } from 'lucide-react';
 import { getAddToHomeScreenSteps, type StoragePersistenceReport } from '../privacy/storagePersistence';
 
 interface StoragePersistenceBannerProps {
@@ -10,10 +11,16 @@ interface StoragePersistenceBannerProps {
 export function StoragePersistenceBanner({ report, onOpenBackup, onDismiss }: StoragePersistenceBannerProps) {
   const [showSteps, setShowSteps] = useState(false);
   return (
-    <section className="status-card" aria-label="Local storage durability reminder">
+    <section className="surface-card-soft" aria-label="Local storage durability reminder">
       <div className="header-row">
-        <span className="badge">Local Storage</span>
-        <button type="button" className="btn-ghost" onClick={onDismiss}>Dismiss</button>
+        <div className="card-kicker" style={{ marginBottom: 0 }}>
+          <HardDrive size={15} aria-hidden="true" />
+          <span className="kicker-accent-indigo">Local storage tip</span>
+        </div>
+        <button type="button" className="btn-ghost btn-compact" onClick={onDismiss}>
+          <X size={14} aria-hidden="true" />
+          <span>Dismiss</span>
+        </button>
       </div>
       <p>
         {report.env.isNonStandaloneSafari
@@ -21,10 +28,18 @@ export function StoragePersistenceBanner({ report, onOpenBackup, onDismiss }: St
           : 'This browser keeps local storage on a best-effort basis. Add Raquo to your Home Screen or export a JSON backup anytime.'}
       </p>
       <div className="row-actions">
-        <button type="button" className="btn-ghost" aria-expanded={showSteps} onClick={() => setShowSteps((v) => !v)}>
+        <button
+          type="button"
+          className="btn-ghost btn-compact"
+          aria-expanded={showSteps}
+          onClick={() => setShowSteps((v) => !v)}
+        >
           {showSteps ? 'Hide Home Screen steps' : 'Add to Home Screen steps'}
         </button>
-        <button type="button" className="btn-primary" onClick={onOpenBackup}>Export JSON backup</button>
+        <button type="button" className="btn-primary btn-compact" onClick={onOpenBackup}>
+          <Download size={15} aria-hidden="true" />
+          <span>Export JSON backup</span>
+        </button>
       </div>
       {showSteps && (
         <ol className="install-steps">{getAddToHomeScreenSteps(report.env).map((step) => <li key={step}>{step}</li>)}</ol>

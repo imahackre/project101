@@ -1,4 +1,5 @@
 import type { RaquoDatabase } from './database';
+import { deleteTask } from './integrity';
 import type {
   BinaryFlag, ContextTag, EnergyLevel, PriorityWeight, Task, TaskDomain,
 } from './types';
@@ -65,7 +66,8 @@ export async function createQuickTask(
   if (!isUtcIso(nowIso)) throw new RangeError('Expected valid UTC ISO-8601 timestamp');
 
   return db.transaction('rw', [db.courses, db.tasks], async () => {
-    const courseId = draft.course_id ?? null;
+    const domain = draft.domain ?? DEFAULT_QUICK_CAPTURE_DRAFT.domain;
+    const courseId = domain === 'errand' ? null : (draft.course_id ?? null);
     if (courseId !== null && (await db.courses.get(courseId)) === undefined) {
       throw new Error('Course not found');
     }
@@ -75,7 +77,7 @@ export async function createQuickTask(
       parent_goal_id: null,
       session_index: null,
       course_id: courseId,
-      domain: draft.domain ?? DEFAULT_QUICK_CAPTURE_DRAFT.domain,
+      domain,
       title: draft.title.trim(),
       first_tiny_step: tinyStep.length > 0 ? tinyStep : null,
       due_at: draft.due_at ? draft.due_at : null,
@@ -95,6 +97,58 @@ export async function createQuickTask(
     const id = await db.tasks.add(payload);
     return { id, ...payload };
   });
+}
+
+export async function updateQuickTask(
+  db: RaquoDatabase,
+  taskId: number,
+  draft: QuickCaptureDraft,
+): Promise<Task> {
+  const firstError = Object.values(validateQuickCaptureDraft(draft))[0];
+  if (firstError !== undefined) throw new RangeError(firstError);
+
+  return db.transaction('rw', [db.courses, db.tasks], async () => {
+    const existing = await db.tasks.get(taskId);
+    if (existing === undefined) throw new Error('Task not found');
+
+    const domain = draft.domain ?? existing.domain;
+    const courseId = domain === 'errand' ? null : (draft.course_id !== undefined ? draft.course_id : existing.course_id);
+    if (courseId !== null && (await db.courses.get(courseId)) === undefined) {
+      throw new Error('Course not found');
+    }
+
+    const estMinutes = draft.est_minutes ?? existing.est_minutes;
+    const nextRemaining = existing.status === 'done'
+      ? existing.remaining_minutes
+      : existing.actual_minutes > 0
+        ? Math.max(5, estMinutes - existing.actual_minutes)
+        : estMinutes;
+    const tinyStep = draft.first_tiny_step !== undefined
+      ? (draft.first_tiny_step ?? '').trim()
+      : (existing.first_tiny_step ?? '');
+
+    const updated: Task = {
+      ...existing,
+      domain,
+      course_id: courseId,
+      title: draft.title.trim(),
+      first_tiny_step: tinyStep.length > 0 ? tinyStep : null,
+      est_minutes: estMinutes,
+      remaining_minutes: nextRemaining,
+      energy_level: draft.energy_level ?? existing.energy_level,
+      context_tag: draft.context_tag ?? existing.context_tag,
+      priority_weight: draft.priority_weight ?? existing.priority_weight,
+      is_heavy: draft.is_heavy ?? existing.is_heavy,
+      due_at: draft.due_at !== undefined ? (draft.due_at || null) : existing.due_at,
+      target_date: draft.target_date !== undefined ? (draft.target_date || null) : existing.target_date,
+    };
+    await db.tasks.put(updated);
+    return updated;
+  });
+}
+
+export async function removeTask(db: RaquoDatabase, taskId: number): Promise<void> {
+  await deleteTask(db, taskId);
 }
 
 /** Queries open tasks via the `status` index (IndexedDB omits null compound-index keys) and filters active snoozes. */

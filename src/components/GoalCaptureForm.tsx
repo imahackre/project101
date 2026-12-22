@@ -1,4 +1,6 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { CalendarRange } from 'lucide-react';
+import { formatCourseOptionLabel } from '../db/courses';
 import type { Course, GoalType } from '../db/types';
 import {
   formatGoalContrastLabel, planGoalChunks, validateGoalDraft, type GoalDraft,
@@ -6,13 +8,17 @@ import {
 import { addLocalDays, type LocalDate } from '../engine/time';
 
 interface GoalCaptureFormProps {
+  formId?: string;
   courses: readonly Course[];
   todayDate: LocalDate;
   onCreateGoal: (draft: GoalDraft) => Promise<void>;
   onClose: () => void;
+  onStatusChange?: (status: { saving: boolean; canSubmit: boolean }) => void;
 }
 
-export function GoalCaptureForm({ courses, todayDate, onCreateGoal, onClose }: GoalCaptureFormProps) {
+export function GoalCaptureForm({
+  formId, courses, todayDate, onCreateGoal, onClose, onStatusChange,
+}: GoalCaptureFormProps) {
   const [goalType, setGoalType] = useState<GoalType>('exam');
   const [title, setTitle] = useState('');
   const [totalInput, setTotalInput] = useState('210');
@@ -33,6 +39,11 @@ export function GoalCaptureForm({ courses, todayDate, onCreateGoal, onClose }: G
   const preview = !errors.total_est_minutes && !errors.due_date
     ? planGoalChunks({ title: title.trim() || 'Goal', due_date: dueDate, total_est_minutes: parsedTotal }, todayDate)
     : null;
+  const canSubmit = title.trim().length > 0;
+
+  useEffect(() => {
+    onStatusChange?.({ saving, canSubmit });
+  }, [saving, canSubmit, onStatusChange]);
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -49,17 +60,21 @@ export function GoalCaptureForm({ courses, todayDate, onCreateGoal, onClose }: G
   }
 
   return (
-    <form className="form-grid" noValidate onSubmit={(e) => { void handleSubmit(e); }}>
+    <form id={formId} className="form-grid form-grid-datetime" noValidate onSubmit={(e) => { void handleSubmit(e); }}>
       <div className="segmented field-full" role="group" aria-label="Goal type">
         <button
-          type="button" className={`seg-btn${goalType === 'exam' ? ' active' : ''}`}
-          aria-pressed={goalType === 'exam'} onClick={() => setGoalType('exam')}
+          type="button"
+          className={`seg-btn${goalType === 'exam' ? ' active' : ''}`}
+          aria-pressed={goalType === 'exam'}
+          onClick={() => setGoalType('exam')}
         >
           Exam
         </button>
         <button
-          type="button" className={`seg-btn${goalType === 'project' ? ' active' : ''}`}
-          aria-pressed={goalType === 'project'} onClick={() => setGoalType('project')}
+          type="button"
+          className={`seg-btn${goalType === 'project' ? ' active' : ''}`}
+          aria-pressed={goalType === 'project'}
+          onClick={() => setGoalType('project')}
         >
           Project
         </button>
@@ -67,8 +82,13 @@ export function GoalCaptureForm({ courses, todayDate, onCreateGoal, onClose }: G
       <div className="field field-full">
         <label htmlFor="goal-title">Goal title</label>
         <input
-          id="goal-title" type="text" maxLength={100} autoFocus placeholder="e.g. Algorithms Midterm"
-          value={title} aria-invalid={Boolean(attempted && errors.title)}
+          id="goal-title"
+          type="text"
+          maxLength={100}
+          autoFocus
+          placeholder="e.g. Algorithms Midterm"
+          value={title}
+          aria-invalid={Boolean(attempted && errors.title)}
           onChange={(e) => { setTitle(e.target.value); setSubmitError(null); }}
         />
         {attempted && errors.title && <span className="field-error" role="alert">{errors.title}</span>}
@@ -76,7 +96,11 @@ export function GoalCaptureForm({ courses, todayDate, onCreateGoal, onClose }: G
       <div className="field">
         <label htmlFor="goal-mins">Total study time (min)</label>
         <input
-          id="goal-mins" type="number" min={61} max={2400} value={totalInput}
+          id="goal-mins"
+          type="number"
+          min={61}
+          max={2400}
+          value={totalInput}
           aria-invalid={Boolean(errors.total_est_minutes)}
           onChange={(e) => { setTotalInput(e.target.value); setSubmitError(null); }}
         />
@@ -85,7 +109,10 @@ export function GoalCaptureForm({ courses, todayDate, onCreateGoal, onClose }: G
       <div className="field">
         <label htmlFor="goal-due">Due date</label>
         <input
-          id="goal-due" type="date" value={dueDate} aria-invalid={Boolean(errors.due_date)}
+          id="goal-due"
+          type="date"
+          value={dueDate}
+          aria-invalid={Boolean(errors.due_date)}
           onChange={(e) => { setDueDate(e.target.value); setSubmitError(null); }}
         />
         {errors.due_date && <span className="field-error" role="alert">{errors.due_date}</span>}
@@ -93,25 +120,36 @@ export function GoalCaptureForm({ courses, todayDate, onCreateGoal, onClose }: G
       <div className="field field-full">
         <label htmlFor="goal-course">Course (optional)</label>
         <select
-          id="goal-course" value={courseId ?? ''}
+          id="goal-course"
+          value={courseId ?? ''}
           onChange={(e) => setCourseId(e.target.value ? Number(e.target.value) : null)}
         >
           <option value="">None</option>
-          {courses.map((c) => <option key={c.id} value={c.id}>{c.code} - {c.name}</option>)}
+          {courses.map((c) => <option key={c.id} value={c.id}>{formatCourseOptionLabel(c)}</option>)}
         </select>
+        {courses.length === 0 && (
+          <span className="meta-sub">Add a class in Schedule to link goals to a course.</span>
+        )}
       </div>
       <div className="field field-full">
         <label htmlFor="goal-tiny">First 2-Minute Action (optional)</label>
         <input
-          id="goal-tiny" type="text" maxLength={160} placeholder="e.g. Review lecture 1 notes"
-          value={tinyStep} onChange={(e) => setTinyStep(e.target.value)}
+          id="goal-tiny"
+          type="text"
+          maxLength={160}
+          placeholder="e.g. Review lecture 1 notes"
+          value={tinyStep}
+          onChange={(e) => setTinyStep(e.target.value)}
         />
         {errors.first_tiny_step && <span className="field-error" role="alert">{errors.first_tiny_step}</span>}
       </div>
       {preview && (
         <div className="tiny-step-box field-full">
-          <span className="checkin-label">Spaced plan preview</span>
-          <p>
+          <span className="tiny-step-header">
+            <CalendarRange size={15} aria-hidden="true" />
+            <span>Spaced plan preview</span>
+          </span>
+          <p className="tabular-nums">
             {preview.totalSessions} sessions ({formatGoalContrastLabel(preview.chunks[0]?.minutes ?? 35, parsedTotal)})
             {' '}across {preview.chunks[0]?.targetDate} to {preview.chunks[preview.chunks.length - 1]?.targetDate}.
           </p>
@@ -119,10 +157,6 @@ export function GoalCaptureForm({ courses, todayDate, onCreateGoal, onClose }: G
         </div>
       )}
       {submitError && <span className="field-error field-full" role="alert">{submitError}</span>}
-      <div className="row-actions field-full">
-        <button className="btn-primary" type="submit" disabled={saving}>Save Goal</button>
-        <button className="btn-ghost" type="button" onClick={onClose}>Cancel</button>
-      </div>
     </form>
   );
 }

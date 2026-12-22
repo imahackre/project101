@@ -1,6 +1,9 @@
 import type { ContextTag, Course, EnergyLevel, PriorityWeight, Task, TaskDomain } from '../db/types';
 import { MIN_USABLE_GAP_MINUTES } from './gapSmoke';
-import { isUtcIso, isoToEpochMinutes, type UtcIso } from './time';
+import {
+  epochMinutesToIso, isLocalDate, isUtcIso, isoToEpochMinutes,
+  localDateOf, localDateTimeToEpochMinutes, type UtcIso,
+} from './time';
 
 export const MAX_NOW_CARDS = 3;
 export const STARTER_SPRINT_HEAVY_MINUTES = 15;
@@ -32,11 +35,28 @@ export interface RankNowCardsInput {
   tasks: readonly Task[];
   courses?: readonly Course[];
   nowIso: UtcIso;
+  timeZone?: string;
   energy: EnergyLevel;
   contextTag: ContextTag;
   availableMinutes: number;
   isUsableGap?: boolean;
   maxCards?: number;
+}
+
+/**
+ * Checks whether a task's context tag can be performed in the student's current context:
+ * `campus` and `home` include `laptop`/`phone` tasks (never each other); `laptop` includes `phone`;
+ * `phone` ("Phone only") stays strictly `phone` or `any`.
+ */
+export function isContextCompatible(taskContext: ContextTag, currentContext: ContextTag): boolean {
+  if (taskContext === 'any' || currentContext === 'any' || taskContext === currentContext) return true;
+  if (currentContext === 'campus' || currentContext === 'home') {
+    return taskContext === 'laptop' || taskContext === 'phone';
+  }
+  if (currentContext === 'laptop') {
+    return taskContext === 'phone';
+  }
+  return false;
 }
 
 /** Computes urgency in [0.2, 1.0], clamping overdue tasks to 1.0 with no red guilt penalty. */
@@ -45,6 +65,32 @@ export function computeUrgency(dueAt: UtcIso | null, nowIso: UtcIso): number {
   const hoursLeft = (isoToEpochMinutes(dueAt) - isoToEpochMinutes(nowIso)) / 60;
   if (hoursLeft <= 0) return 1.0;
   return 1 / (1 + hoursLeft / 24);
+}
+
+/**
+ * Factors spaced goal `target_date` into urgency: sessions scheduled for today (or earlier)
+ * surface promptly on their target day, while future-day sessions yield gently to today's work
+ * unless the final deadline is within 24 hours.
+ */
+export function computeTaskUrgency(
+  task: Pick<Task, 'due_at' | 'target_date'>,
+  nowIso: UtcIso,
+  timeZone = 'UTC',
+): number {
+  const dueUrgency = computeUrgency(task.due_at, nowIso);
+  if (task.target_date === null || !isLocalDate(task.target_date)) return dueUrgency;
+
+  const todayDate = localDateOf(nowIso, timeZone);
+  const targetCutoffIso = epochMinutesToIso(localDateTimeToEpochMinutes(task.target_date, '23:59', timeZone));
+  const targetUrgency = computeUrgency(targetCutoffIso, nowIso);
+
+  if (task.target_date <= todayDate) {
+    return Math.max(dueUrgency, targetUrgency);
+  }
+  if (task.due_at !== null && isoToEpochMinutes(task.due_at) - isoToEpochMinutes(nowIso) <= 1440) {
+    return dueUrgency;
+  }
+  return dueUrgency * 0.7;
 }
 
 /** Computes energy compatibility: 1.0 exact, 0.6 easier than current energy, 0.2 harder. */
@@ -101,9 +147,12 @@ function dedupeParentGoalSessions(tasks: readonly Task[]): Task[] {
   return [...standalone, ...byGoal.values()];
 }
 
-function compareCards(a: NowCard, b: NowCard): number {
+function compareCards(a: NowCard, b: NowCard, currentContext: ContextTag): number {
   const scoreDiff = b.score.total - a.score.total;
   if (Math.abs(scoreDiff) > SCORE_EPSILON) return scoreDiff;
+  const aExactContext = a.task.context_tag === currentContext ? 1 : 0;
+  const bExactContext = b.task.context_tag === currentContext ? 1 : 0;
+  if (aExactContext !== bExactContext) return bExactContext - aExactContext;
   if (a.task.due_at !== null && b.task.due_at !== null) {
     const dueDiff = Date.parse(a.task.due_at) - Date.parse(b.task.due_at);
     if (dueDiff !== 0) return dueDiff;
@@ -122,6 +171,7 @@ function compareCards(a: NowCard, b: NowCard): number {
 export function rankNowCards(input: RankNowCardsInput): NowCard[] {
   if (!isUtcIso(input.nowIso)) throw new RangeError('Expected valid UTC ISO-8601 timestamp');
   const nowMs = Date.parse(input.nowIso);
+  const timeZone = input.timeZone ?? 'UTC';
   const availableMinutes = Math.max(0, Math.floor(input.availableMinutes));
   const isUsableGap = input.isUsableGap ?? availableMinutes >= MIN_USABLE_GAP_MINUTES;
   const maxCards = Math.max(0, Math.min(MAX_NOW_CARDS, Math.floor(input.maxCards ?? MAX_NOW_CARDS)));
@@ -136,16 +186,14 @@ export function rankNowCards(input: RankNowCardsInput): NowCard[] {
       if (!isUtcIso(task.snoozed_until)) return false;
       if (Date.parse(task.snoozed_until) > nowMs) return false;
     }
-    const contextMatch =
-      task.context_tag === 'any' || input.contextTag === 'any' || task.context_tag === input.contextTag;
-    if (!contextMatch) return false;
+    if (!isContextCompatible(task.context_tag, input.contextTag)) return false;
     const calibrated = calibrateRemainingMinutes(task, multipliers);
     return isUsableGap || calibrated <= MIN_USABLE_GAP_MINUTES;
   });
 
   const cards = dedupeParentGoalSessions(surviving).map((task): NowCard => {
     const calibratedRemainingMinutes = calibrateRemainingMinutes(task, multipliers);
-    const urgency = computeUrgency(task.due_at, input.nowIso);
+    const urgency = computeTaskUrgency(task, input.nowIso, timeZone);
     const energy = computeEnergyMatch(task.energy_level, input.energy);
     const timeFit = computeTimeFit(calibratedRemainingMinutes, availableMinutes);
     const priority = computePriorityWeight(task.priority_weight);
@@ -165,5 +213,5 @@ export function rankNowCards(input: RankNowCardsInput): NowCard[] {
     };
   });
 
-  return cards.sort(compareCards).slice(0, maxCards);
+  return cards.sort((a, b) => compareCards(a, b, input.contextTag)).slice(0, maxCards);
 }

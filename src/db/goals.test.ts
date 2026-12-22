@@ -5,7 +5,7 @@ import {
 } from '../engine/goalChunker';
 import { rankNowCards } from '../engine/triage';
 import { createRaquoDatabase, type RaquoDatabase } from './database';
-import { createSpacedGoal, listGoals, removeGoal } from './goals';
+import { createSpacedGoal, listGoals, removeGoal, updateGoal } from './goals';
 import { completeTask } from './taskActions';
 
 const NOW = '2026-12-20T09:00:00.000Z';
@@ -88,5 +88,40 @@ describe('Spaced exam and project auto-chunking (US-04 T-04.1)', () => {
     await removeGoal(db, res.goal.id);
     expect(await db.goals.count()).toBe(0);
     expect(await db.tasks.count()).toBe(0);
+  });
+
+  it('updates goal title, type, due date, and tiny step across child sessions while keeping progress', async () => {
+    const res = await createSpacedGoal(db, {
+      title: 'Algorithms Midterm', goal_type: 'exam', total_est_minutes: 105, due_date: '2026-12-25',
+    }, { timeZone: 'UTC', nowIso: NOW });
+    await completeTask(db, res.tasks[0]!.id, { nowIso: NOW });
+
+    const updated = await updateGoal(db, res.goal.id, {
+      title: 'Algorithms Final Review',
+      goal_type: 'project',
+      due_date: '2026-12-29',
+      course_id: null,
+      first_tiny_step: 'Review dynamic programming handout',
+    }, { timeZone: 'UTC' });
+
+    expect(updated).toMatchObject({
+      id: res.goal.id,
+      title: 'Algorithms Final Review',
+      goal_type: 'project',
+      due_at: '2026-12-29T23:59:00.000Z',
+    });
+
+    const children = (await db.tasks.where('parent_goal_id').equals(res.goal.id).toArray())
+      .sort((a, b) => (a.session_index ?? 0) - (b.session_index ?? 0));
+    expect(children[0]).toMatchObject({
+      status: 'done',
+      title: 'Algorithms Final Review - Session 1 of 3',
+      first_tiny_step: 'Review dynamic programming handout',
+      due_at: '2026-12-29T23:59:00.000Z',
+    });
+    expect(children[1]).toMatchObject({
+      status: 'open',
+      title: 'Algorithms Final Review - Session 2 of 3',
+    });
   });
 });
