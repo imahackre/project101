@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BacklogView } from './components/BacklogView';
 import { CheckInBar } from './components/CheckInBar';
 import { ClassExceptionSheet } from './components/ClassExceptionSheet';
 import { FocusRecoveryPrompt } from './components/FocusRecoveryPrompt';
@@ -8,7 +9,6 @@ import { OnboardingContextStep } from './components/OnboardingContextStep';
 import { QuickCaptureSheet } from './components/QuickCaptureSheet';
 import { SettingsSheet } from './components/SettingsSheet';
 import { SleepAnchorSetup } from './components/SleepAnchorSetup';
-import { SnoozedBacklog } from './components/SnoozedBacklog';
 import { StoragePersistenceBanner } from './components/StoragePersistenceBanner';
 import { UndoSnackbar } from './components/UndoSnackbar';
 import { WeeklySchedule } from './components/WeeklySchedule';
@@ -53,6 +53,7 @@ import { buildGuardedNowDeck } from './engine/guardrails';
 import type { SleepAnchorDraft } from './engine/sleepAnchors';
 import { getDeviceTimeZone, localDateOf, nowUtcIso, toLocalParts, type UtcIso } from './engine/time';
 import type { NowCard } from './engine/triage';
+import { partitionBacklogTasks, type AppTab, type BacklogFilter } from './engine/views';
 import { eraseAllLocalData } from './privacy/eraseAllData';
 import { logSafeError } from './privacy/safeLogger';
 import {
@@ -115,7 +116,8 @@ export function App() {
   const [latestSessionId, setLatestSessionId] = useState<number | null>(null);
   const [busyTaskId, setBusyTaskId] = useState<number | null>(null);
   const [guardrailBusy, setGuardrailBusy] = useState(false);
-  const [backlogOpen, setBacklogOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<AppTab>('now');
+  const [backlogFilter, setBacklogFilter] = useState<BacklogFilter>('open');
   const [undoBusy, setUndoBusy] = useState(false);
   const [undoBanner, setUndoBanner] = useState<{ message: string; token: UndoToken } | null>(null);
   const [exceptionSheetOpen, setExceptionSheetOpen] = useState(false);
@@ -133,7 +135,6 @@ export function App() {
   const [sleepSetupDone, setSleepSetupDone] = useState(false);
   const [sleepEditorOpen, setSleepEditorOpen] = useState(false);
   const [firstFocusDone, setFirstFocusDone] = useState(false);
-  const [showFullSchedule, setShowFullSchedule] = useState(false);
   const [storageReport, setStorageReport] = useState<StoragePersistenceReport | null>(null);
   const [storageReminderDismissed, setStorageReminderDismissed] = useState<boolean>(() => isStorageReminderDismissed());
   const [nowIso, setNowIso] = useState<string>(() => nowUtcIso());
@@ -276,17 +277,21 @@ export function App() {
     }
   }
 
-  async function handleDone(card: NowCard) {
-    setBusyTaskId(card.task.id);
+  async function handleCompleteTask(task: Task) {
+    setBusyTaskId(task.id);
     try {
       const actionNow = nowUtcIso();
-      const res = await completeTask(db, card.task.id, { sessionId: latestSessionId, nowIso: actionNow });
+      const res = await completeTask(db, task.id, { sessionId: latestSessionId, nowIso: actionNow });
       setStartedNotice(null);
       await refreshTaskPools(actionNow);
-      showUndo(`Marked "${card.task.title}" done`, res.undo);
+      showUndo(`Marked "${task.title}" done`, res.undo);
     } finally {
       setBusyTaskId(null);
     }
+  }
+
+  function handleDone(card: NowCard) {
+    return handleCompleteTask(card.task);
   }
 
   function launchFocusTimer(task: Task, plannedMinutes: number, startedAt: UtcIso) {
@@ -492,11 +497,9 @@ export function App() {
     }
   }
 
-  function handleOpenBacklog() {
-    setBacklogOpen(true);
-    window.requestAnimationFrame(() => {
-      document.getElementById('snoozed-backlog')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
+  function handleOpenBacklog(filter: BacklogFilter = 'open') {
+    setBacklogFilter(filter);
+    setActiveTab('backlog');
   }
 
   function handleSelectEnergy(next: EnergyLevel) {
@@ -588,13 +591,13 @@ export function App() {
       setActiveFocus(null);
       setBusyTaskId(null);
       setManualOverride(null);
-      setBacklogOpen(false);
+      setActiveTab('now');
+      setBacklogFilter('open');
       setCaptureOpen(false);
       setExceptionSheetOpen(false);
       setSleepEditorOpen(false);
       setSettingsOpen(false);
       setSleepSetupDone(false);
-      setShowFullSchedule(false);
       setStorageReminderDismissed(isStorageReminderDismissed());
       applyWorkspaceSnapshot(await loadWorkspaceSnapshot(nowUtcIso(), timeZone));
       const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
@@ -624,7 +627,8 @@ export function App() {
       setTodayEvents([]);
       setLatestSessionId(null);
       setBusyTaskId(null);
-      setBacklogOpen(false);
+      setActiveTab('now');
+      setBacklogFilter('open');
       setStartedNotice(null);
       setActiveFocus(null);
       setInterruptedFocus(null);
@@ -637,7 +641,6 @@ export function App() {
       setSettingsOpen(false);
       setSleepSetupDone(false);
       setFirstFocusDone(false);
-      setShowFullSchedule(false);
       setStorageReport(null);
       setStorageReminderDismissed(false);
       setNowIso(resetNow);
@@ -650,6 +653,7 @@ export function App() {
   const courseById = useMemo(() => new Map(courses.map((c) => [c.id, c])), [courses]);
   const goalsById = useMemo(() => new Map(goals.map((g) => [g.id, g])), [goals]);
   const todayLocalDate = useMemo(() => localDateOf(nowIso, timeZone), [nowIso, timeZone]);
+  const backlog = useMemo(() => partitionBacklogTasks(allTasks, nowIso), [allTasks, nowIso]);
 
   if (recovery) {
     return (
@@ -729,80 +733,93 @@ export function App() {
           </button>
         </div>
       </header>
-      <CheckInBar
-        energy={energy} contextTag={contextTag} gapBadge={gapBadge} activeClassPill={activeClassPill}
-        onSelectEnergy={handleSelectEnergy} onSelectContext={handleSelectContext}
-        onSetOverride={handleSetOverride} onOpenClassException={() => setExceptionSheetOpen(true)}
-      />
+      <nav className="view-nav" aria-label="Primary views">
+        <button type="button" className={activeTab === 'now' ? 'seg-btn active' : 'seg-btn'} aria-current={activeTab === 'now' ? 'page' : undefined} onClick={() => setActiveTab('now')}>
+          Now
+        </button>
+        <button type="button" className={activeTab === 'backlog' ? 'seg-btn active' : 'seg-btn'} aria-current={activeTab === 'backlog' ? 'page' : undefined} onClick={() => setActiveTab('backlog')}>
+          Backlog ({backlog.counts.open + backlog.counts.snoozed})
+        </button>
+        <button type="button" className={activeTab === 'schedule' ? 'seg-btn active' : 'seg-btn'} aria-current={activeTab === 'schedule' ? 'page' : undefined} onClick={() => setActiveTab('schedule')}>
+          Schedule
+        </button>
+      </nav>
       {startedNotice && (
         <div className="notice notice-row" role="status" aria-live="polite">
           <span>{startedNotice}</span>
           <button type="button" className="btn-ghost snackbar-close" onClick={() => setStartedNotice(null)}>Close</button>
         </div>
       )}
-      <NowDeck
-        guardrailCard={guardedDeck.guardrailCard} guardrailBusy={guardrailBusy}
-        cards={guardedDeck.taskCards} coursesById={courseById} goalsById={goalsById} nowIso={nowIso} timeZone={timeZone}
-        isUsableGap={gapBadge.isUsable} openTaskCount={tasks.length} snoozedCount={snoozedTasks.length} busyTaskId={busyTaskId}
-        onOpenCapture={() => setCaptureOpen(true)} onStart={handleStart} onDone={handleDone}
-        onNotNow={handleNotNow} onLogBreak={(mins) => { void handleLogRecoveryBreak(mins); }}
-        onWindDown={handleWindDown} onOpenBacklog={handleOpenBacklog}
-      />
-      {storageReport && shouldShowStorageReminder({
-        onboardingCompleted: settings?.onboarding_completed === 1, firstFocusDone,
-        report: storageReport, dismissed: storageReminderDismissed,
-      }) && (
-        <StoragePersistenceBanner
-          report={storageReport} onOpenBackup={() => setSettingsOpen(true)}
-          onDismiss={() => { dismissStorageReminder(); setStorageReminderDismissed(true); }}
+      {activeTab === 'now' && (
+        <>
+          <CheckInBar
+            energy={energy} contextTag={contextTag} gapBadge={gapBadge} activeClassPill={activeClassPill}
+            onSelectEnergy={handleSelectEnergy} onSelectContext={handleSelectContext}
+            onSetOverride={handleSetOverride} onOpenClassException={() => setExceptionSheetOpen(true)}
+          />
+          <NowDeck
+            guardrailCard={guardedDeck.guardrailCard} guardrailBusy={guardrailBusy}
+            cards={guardedDeck.taskCards} coursesById={courseById} goalsById={goalsById} nowIso={nowIso} timeZone={timeZone}
+            isUsableGap={gapBadge.isUsable} openTaskCount={tasks.length} snoozedCount={snoozedTasks.length} busyTaskId={busyTaskId}
+            onOpenCapture={() => setCaptureOpen(true)} onStart={handleStart} onDone={handleDone}
+            onNotNow={handleNotNow} onLogBreak={(mins) => { void handleLogRecoveryBreak(mins); }}
+            onWindDown={handleWindDown} onOpenBacklog={handleOpenBacklog}
+          />
+          {storageReport && shouldShowStorageReminder({
+            onboardingCompleted: settings?.onboarding_completed === 1, firstFocusDone,
+            report: storageReport, dismissed: storageReminderDismissed,
+          }) && (
+            <StoragePersistenceBanner
+              report={storageReport} onOpenBackup={() => setSettingsOpen(true)}
+              onDismiss={() => { dismissStorageReminder(); setStorageReminderDismissed(true); }}
+            />
+          )}
+        </>
+      )}
+      {activeTab === 'backlog' && (
+        <BacklogView
+          partitions={backlog} activeFilter={backlogFilter} onChangeFilter={setBacklogFilter}
+          coursesById={courseById} timeZone={timeZone} guardrailActive={guardedDeck.state.suppressHighEnergyStudy}
+          busyTaskId={busyTaskId} onStartTask={(task) => { void handleStartBacklogTask(task); }}
+          onCompleteTask={(task) => { void handleCompleteTask(task); }} onUnsnooze={handleUnsnooze}
+          onOpenCapture={() => setCaptureOpen(true)}
         />
       )}
-      <SnoozedBacklog
-        id="snoozed-backlog" openTasks={tasks} snoozedTasks={snoozedTasks} coursesById={courseById} timeZone={timeZone}
-        guardrailActive={guardedDeck.state.suppressHighEnergyStudy} openExpanded={backlogOpen} busyTaskId={busyTaskId}
-        onToggleOpen={() => setBacklogOpen((prev) => !prev)}
-        onStartTask={(task) => { void handleStartBacklogTask(task); }} onUnsnooze={handleUnsnooze}
-      />
-      <section className="status-card" aria-label="Today's free gaps">
-        <div className="header-row">
-          <h1>Today&apos;s free windows</h1>
-          {settings && (
-            <button className="btn-ghost" type="button" onClick={() => setSleepEditorOpen(true)}>
-              Sleep anchors
-            </button>
+      {activeTab === 'schedule' && (
+        <>
+          <section className="status-card" aria-label="Today's free gaps">
+            <div className="header-row">
+              <h1>Today&apos;s free windows</h1>
+              {settings && (
+                <button className="btn-ghost" type="button" onClick={() => setSleepEditorOpen(true)}>
+                  Sleep anchors
+                </button>
+              )}
+            </div>
+            {today && settings ? (
+              <>
+                <p aria-live="polite">
+                  {today.totalFreeMinutes > 0
+                    ? `${formatMinutes(today.totalFreeMinutes)} free before ${settings.target_bedtime} (${timeZone}).`
+                    : `Past ${settings.target_bedtime} bedtime cutoff. Good time to wind down.`}
+                </p>
+                {today.gaps.length > 0 && (
+                  <div className="gap-list">
+                    {today.gaps.map((gap) => (
+                      <span key={gap.startMinute} className="gap-pill">
+                        {toLocalParts(gap.startIso, timeZone).time}-{toLocalParts(gap.endIso, timeZone).time} ({formatMinutes(gap.durationMinutes)})
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </>
+            ) : <p>Loading local schedule...</p>}
+          </section>
+          {!firstFocusDone && blocks.length === 0 && (
+            <p className="notice">You can start a focus block on Now first, or add your Mon-Sun fixed blocks below anytime.</p>
           )}
-        </div>
-        {today && settings ? (
-          <>
-            <p aria-live="polite">
-              {today.totalFreeMinutes > 0
-                ? `${formatMinutes(today.totalFreeMinutes)} free before ${settings.target_bedtime} (${timeZone}).`
-                : `Past ${settings.target_bedtime} bedtime cutoff. Good time to wind down.`}
-            </p>
-            {today.gaps.length > 0 && (
-              <div className="gap-list">
-                {today.gaps.map((gap) => (
-                  <span key={gap.startMinute} className="gap-pill">
-                    {toLocalParts(gap.startIso, timeZone).time}-{toLocalParts(gap.endIso, timeZone).time} ({formatMinutes(gap.durationMinutes)})
-                  </span>
-                ))}
-              </div>
-            )}
-          </>
-        ) : <p>Loading local schedule...</p>}
-      </section>
-      {firstFocusDone || showFullSchedule ? (
-        <WeeklySchedule blocks={blocks} onSave={handleSave} onToggleActive={handleToggleActive} onDelete={handleDelete} />
-      ) : (
-        <section className="status-card" aria-label="Weekly schedule">
-          <div className="header-row">
-            <h2>Weekly schedule</h2>
-            <button className="btn-ghost" type="button" onClick={() => setShowFullSchedule(true)}>
-              Set up now
-            </button>
-          </div>
-          <p>Full weekly timetable setup unlocks right after your first focus block so you can get moving first.</p>
-        </section>
+          <WeeklySchedule blocks={blocks} onSave={handleSave} onToggleActive={handleToggleActive} onDelete={handleDelete} />
+        </>
       )}
       {captureOpen && (
         <QuickCaptureSheet
