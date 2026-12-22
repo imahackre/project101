@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BacklogView } from './components/BacklogView';
 import { CheckInBar } from './components/CheckInBar';
 import { ClassExceptionSheet } from './components/ClassExceptionSheet';
+import { DeadlinePushedSheet } from './components/DeadlinePushedSheet';
 import { FocusRecoveryPrompt } from './components/FocusRecoveryPrompt';
 import { FocusTimer } from './components/FocusTimer';
 import { NowDeck } from './components/NowDeck';
@@ -19,6 +20,9 @@ import {
 } from './db/blockExceptions';
 import { createCourse, listCourses, type CourseDraft } from './db/courses';
 import { db, ensureUserSettings } from './db/database';
+import {
+  pushTaskDeadline, undoDeadlinePush, type DeadlineDraft, type DeadlinePushUndoToken,
+} from './db/deadlines';
 import {
   listFixedBlocks, removeFixedBlock, saveFixedBlock, toggleFixedBlockActive, type FixedBlockDraft,
 } from './db/fixedBlocks';
@@ -62,7 +66,7 @@ import {
 } from './privacy/storagePersistence';
 
 interface RecoveryState { errorName: string; recoveryJson: string | null; suggestedFilename: string | null }
-type UndoToken = TaskActionUndoToken | BlockExceptionUndoToken;
+type UndoToken = TaskActionUndoToken | BlockExceptionUndoToken | DeadlinePushUndoToken;
 
 function formatMinutes(minutes: number): string {
   const h = Math.floor(minutes / 60);
@@ -122,6 +126,8 @@ export function App() {
   const [undoBanner, setUndoBanner] = useState<{ message: string; token: UndoToken } | null>(null);
   const [exceptionSheetOpen, setExceptionSheetOpen] = useState(false);
   const [exceptionBusy, setExceptionBusy] = useState(false);
+  const [deadlineTask, setDeadlineTask] = useState<Task | null>(null);
+  const [deadlineBusy, setDeadlineBusy] = useState(false);
   const [startedNotice, setStartedNotice] = useState<string | null>(null);
   const [activeFocus, setActiveFocus] = useState<{ session: ActiveFocusSession; task: Task } | null>(null);
   const [interruptedFocus, setInterruptedFocus] = useState<InterruptedFocusPrompt | null>(null);
@@ -441,6 +447,10 @@ export function App() {
         setUndoBanner(null);
         setExceptions(await listBlockExceptions(db));
         setNowIso(nowUtcIso());
+      } else if (undoBanner.token.kind === 'deadline_pushed') {
+        await undoDeadlinePush(db, undoBanner.token);
+        setUndoBanner(null);
+        await refreshTaskPools();
       } else {
         await undoTaskAction(db, undoBanner.token);
         setUndoBanner(null);
@@ -485,6 +495,21 @@ export function App() {
       setStartedNotice(null);
       showUndo(`Moved "${target.title}" to ${res.record.new_start_time}-${res.record.new_end_time}`, res.undo);
     } finally { setExceptionBusy(false); }
+  }
+
+  async function handlePushDeadline(draft: DeadlineDraft) {
+    if (!deadlineTask) return;
+    const target = deadlineTask;
+    setDeadlineBusy(true);
+    try {
+      const actionNow = nowUtcIso();
+      const res = await pushTaskDeadline(db, target.id, draft, { timeZone, nowIso: actionNow });
+      setDeadlineTask(null);
+      setStartedNotice(null);
+      await refreshTaskPools(actionNow);
+      const dueParts = toLocalParts(res.newDueAt, timeZone);
+      showUndo(`Pushed "${target.title}" to ${dueParts.date} ${dueParts.time}`, res.undo);
+    } finally { setDeadlineBusy(false); }
   }
 
   async function handleUnsnooze(taskId: number) {
@@ -595,6 +620,7 @@ export function App() {
       setBacklogFilter('open');
       setCaptureOpen(false);
       setExceptionSheetOpen(false);
+      setDeadlineTask(null);
       setSleepEditorOpen(false);
       setSettingsOpen(false);
       setSleepSetupDone(false);
@@ -637,6 +663,7 @@ export function App() {
       setManualOverride(null);
       setCaptureOpen(false);
       setExceptionSheetOpen(false);
+      setDeadlineTask(null);
       setSleepEditorOpen(false);
       setSettingsOpen(false);
       setSleepSetupDone(false);
@@ -762,7 +789,7 @@ export function App() {
             cards={guardedDeck.taskCards} coursesById={courseById} goalsById={goalsById} nowIso={nowIso} timeZone={timeZone}
             isUsableGap={gapBadge.isUsable} openTaskCount={tasks.length} snoozedCount={snoozedTasks.length} busyTaskId={busyTaskId}
             onOpenCapture={() => setCaptureOpen(true)} onStart={handleStart} onDone={handleDone}
-            onNotNow={handleNotNow} onLogBreak={(mins) => { void handleLogRecoveryBreak(mins); }}
+            onNotNow={handleNotNow} onPushDeadline={setDeadlineTask} onLogBreak={(mins) => { void handleLogRecoveryBreak(mins); }}
             onWindDown={handleWindDown} onOpenBacklog={handleOpenBacklog}
           />
           {storageReport && shouldShowStorageReminder({
@@ -781,7 +808,7 @@ export function App() {
           partitions={backlog} activeFilter={backlogFilter} onChangeFilter={setBacklogFilter}
           coursesById={courseById} timeZone={timeZone} guardrailActive={guardedDeck.state.suppressHighEnergyStudy}
           busyTaskId={busyTaskId} onStartTask={(task) => { void handleStartBacklogTask(task); }}
-          onCompleteTask={(task) => { void handleCompleteTask(task); }} onUnsnooze={handleUnsnooze}
+          onCompleteTask={(task) => { void handleCompleteTask(task); }} onPushDeadline={setDeadlineTask} onUnsnooze={handleUnsnooze}
           onOpenCapture={() => setCaptureOpen(true)}
         />
       )}
@@ -849,6 +876,12 @@ export function App() {
           onCancelClass={() => { void handleCancelClass(); }}
           onDelayClass={(mins) => { void handleDelayClass(mins); }}
           onClose={() => setExceptionSheetOpen(false)}
+        />
+      )}
+      {deadlineTask && (
+        <DeadlinePushedSheet
+          key={deadlineTask.id} task={deadlineTask} nowIso={nowIso} timeZone={timeZone} busy={deadlineBusy}
+          onSave={handlePushDeadline} onClose={() => setDeadlineTask(null)}
         />
       )}
       {settingsOpen && (

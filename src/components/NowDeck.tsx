@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Course, Goal } from '../db/types';
+import type { Course, Goal, Task } from '../db/types';
 import { formatGoalContrastLabel } from '../engine/goalChunker';
 import type { GuardrailCard } from '../engine/guardrails';
 import { toLocalParts } from '../engine/time';
@@ -22,6 +22,7 @@ interface NowDeckProps {
   onStart: (card: NowCard) => void;
   onDone: (card: NowCard) => void;
   onNotNow: (card: NowCard) => void;
+  onPushDeadline: (task: Task) => void;
   onLogBreak: (minutes: number) => void;
   onWindDown: () => void;
   onOpenBacklog: (filter?: BacklogFilter) => void;
@@ -55,7 +56,7 @@ function formatDurationMeta(card: NowCard, goal?: Goal): string {
 export function NowDeck({
   guardrailCard, guardrailBusy, cards, coursesById, goalsById, nowIso, timeZone, isUsableGap,
   openTaskCount, snoozedCount, busyTaskId, onOpenCapture, onStart, onDone, onNotNow,
-  onLogBreak, onWindDown, onOpenBacklog,
+  onPushDeadline, onLogBreak, onWindDown, onOpenBacklog,
 }: NowDeckProps) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const deckItemKeys = [
@@ -236,6 +237,14 @@ export function NowDeck({
                   onClick={() => onNotNow(card)}
                 >
                   Not Now
+                </button>
+                <button
+                  type="button"
+                  className="btn-ghost action-full"
+                  disabled={busyTaskId === card.task.id}
+                  onClick={() => onPushDeadline(card.task)}
+                >
+                  Deadline Pushed
                 </button>
               </div>
             </article>

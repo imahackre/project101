@@ -16,13 +16,14 @@ interface BacklogViewProps {
   busyTaskId: number | null;
   onStartTask: (task: Task) => void;
   onCompleteTask: (task: Task) => void;
+  onPushDeadline: (task: Task) => void;
   onUnsnooze: (taskId: number) => void;
   onOpenCapture: () => void;
 }
 
 export function BacklogView({
   partitions, activeFilter, onChangeFilter, coursesById, timeZone,
-  guardrailActive, busyTaskId, onStartTask, onCompleteTask, onUnsnooze, onOpenCapture,
+  guardrailActive, busyTaskId, onStartTask, onCompleteTask, onPushDeadline, onUnsnooze, onOpenCapture,
 }: BacklogViewProps) {
   const items = partitions[activeFilter];
   const empty = getBacklogEmptyCopy(activeFilter);
@@ -99,6 +100,9 @@ export function BacklogView({
                       </button>
                       <button type="button" className="btn-ghost" disabled={busyTaskId === task.id} onClick={() => onCompleteTask(task)}>
                         Done
+                      </button>
+                      <button type="button" className="btn-ghost" disabled={busyTaskId === task.id} onClick={() => onPushDeadline(task)}>
+                        Deadline Pushed
                       </button>
                     </div>
                   )}
