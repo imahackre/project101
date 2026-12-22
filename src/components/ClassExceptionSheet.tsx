@@ -1,6 +1,9 @@
+import { CalendarX2, Clock3 } from 'lucide-react';
 import {
   canShiftBlockTime, DELAY_PRESET_MINUTES, shiftBlockTimes, type ActiveClassPill,
 } from '../engine/blockExceptions';
+import { formatTimeRange12h } from '../engine/time';
+import { BottomSheet } from './BottomSheet';
 
 interface ClassExceptionSheetProps {
   pill: ActiveClassPill;
@@ -16,17 +19,17 @@ export function ClassExceptionSheet({
   const anyBlocked = DELAY_PRESET_MINUTES.some((mins) => !canShiftBlockTime(pill.startTime, mins));
 
   return (
-    <div className="sheet-backdrop" role="dialog" aria-modal="true" aria-label={`Schedule exception for ${pill.title}`}>
-      <div className="sheet-panel">
-        <div className="header-row">
-          <h2>{pill.title}</h2>
-          <button className="btn-ghost" type="button" disabled={busy} onClick={onClose}>Close</button>
-        </div>
-        <p className="now-card-meta">
-          {pill.status === 'current' ? 'In progress' : 'Upcoming today'} &middot; {pill.startTime}-{pill.endTime}
+    <BottomSheet
+      ariaLabel={`Schedule exception for ${pill.title}`}
+      title={pill.title}
+      dismissible={!busy}
+      onClose={onClose}
+    >
+        <p className="now-card-meta tabular-nums">
+          {pill.status === 'current' ? 'In progress' : 'Upcoming today'} &middot; {formatTimeRange12h(pill.startTime, pill.endTime)}
           {pill.wasRescheduled ? ' (moved)' : ''}
         </p>
-        <p className="block-meta">
+        <p className="meta-sub">
           Applies to today ({pill.exceptionDate}) only and refreshes your free gap immediately.
         </p>
         <div className="exception-actions" role="group" aria-label="Schedule exception actions">
@@ -36,7 +39,8 @@ export function ClassExceptionSheet({
             disabled={busy}
             onClick={onCancelClass}
           >
-            Class Canceled
+            <CalendarX2 size={18} aria-hidden="true" />
+            <span>Class Canceled</span>
           </button>
           {DELAY_PRESET_MINUTES.map((mins) => {
             const allowed = canShiftBlockTime(pill.startTime, mins);
@@ -50,17 +54,17 @@ export function ClassExceptionSheet({
                 disabled={busy || !allowed}
                 onClick={() => onDelayClass(mins)}
               >
-                Moved / Delayed {deltaLabel}{preview ? ` (${preview.startTime}-${preview.endTime})` : ''}
+                <Clock3 size={16} aria-hidden="true" />
+                <span>Moved / Delayed {deltaLabel}{preview ? ` (${formatTimeRange12h(preview.startTime, preview.endTime)})` : ''}</span>
               </button>
             );
           })}
         </div>
         {anyBlocked && (
-          <p className="block-meta" style={{ marginTop: '0.6rem' }}>
+          <p className="meta-sub" style={{ marginTop: '0.65rem' }}>
             Start time cannot shift past midnight for today.
           </p>
         )}
-      </div>
-    </div>
+    </BottomSheet>
   );
 }

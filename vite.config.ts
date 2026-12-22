@@ -1,5 +1,6 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 const DOCUMENT_CSP =
@@ -30,6 +31,13 @@ function raquoSecurityHeaders(): Plugin {
         next();
       });
     },
+    generateBundle(_options, bundle) {
+      for (const [fileName, output] of Object.entries(bundle)) {
+        if (fileName.endsWith('.css') && output.type === 'asset' && typeof output.source === 'string') {
+          output.source = output.source.replace(/\/\*![\s\S]*?https?:\/\/[\s\S]*?\*\//g, '');
+        }
+      }
+    },
   };
 }
 
@@ -39,6 +47,7 @@ export default defineConfig({
   },
   plugins: [
     raquoSecurityHeaders(),
+    tailwindcss(),
     react(),
     VitePWA({
       registerType: 'autoUpdate',
@@ -51,8 +60,8 @@ export default defineConfig({
         name: 'Raquo',
         short_name: 'Raquo',
         description: 'Calm, offline-first study and life triage for college students.',
-        theme_color: '#0f172a',
-        background_color: '#0f172a',
+        theme_color: '#2E9E6B',
+        background_color: '#F7F6F2',
         display: 'standalone',
         start_url: '/',
         icons: [

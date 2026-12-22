@@ -1,4 +1,5 @@
 import { useRef, useState, type ChangeEvent } from 'react';
+import { Download, Upload } from 'lucide-react';
 import {
   MAX_BACKUP_BYTES, OVERSIZED_BACKUP_ERROR, parseAndValidateBackupJson,
   type BackupPreview, type ExportBackupResult, type RaquoBackupPayload,
@@ -84,53 +85,60 @@ export function BackupRestoreSection({
   }
 
   return (
-    <section className="settings-section" aria-label="Backup and restore">
+    <section className="settings-group" aria-label="Backup and restore">
       <h3>Backup &amp; restore</h3>
-      <p className="block-meta">
+      <p className="meta-sub">
         {hideExport
           ? 'Have an earlier Raquo backup? Select your JSON file to restore tasks, schedule blocks, and settings.'
           : 'Export a schema-versioned JSON copy of all 9 local tables, or restore from a saved backup file.'}
       </p>
       <input
-        ref={fileInputRef} className="sr-only" type="file" accept="application/json,.json"
+        ref={fileInputRef}
+        className="sr-only"
+        type="file"
+        accept="application/json,.json"
         aria-label="Select Raquo JSON backup file"
         onChange={(e) => { void handleFileSelect(e); }}
       />
       {!preview && (
         <div className="row-actions">
           {!hideExport && (
-            <button type="button" className="btn-primary" disabled={locked} onClick={() => { void handleExport(); }}>
-              {busy === 'export' ? 'Exporting...' : 'Export Backup (JSON)'}
+            <button type="button" className="btn-primary btn-compact" disabled={locked} onClick={() => { void handleExport(); }}>
+              <Download size={15} aria-hidden="true" />
+              <span>{busy === 'export' ? 'Exporting...' : 'Export Backup (JSON)'}</span>
             </button>
           )}
           <button
-            type="button" className={hideExport ? 'btn-primary' : 'btn-ghost'} disabled={locked}
+            type="button"
+            className={hideExport ? 'btn-primary btn-compact' : 'btn-ghost btn-compact'}
+            disabled={locked}
             onClick={() => fileInputRef.current?.click()}
           >
-            Restore Backup (JSON)
+            <Upload size={15} aria-hidden="true" />
+            <span>Restore Backup (JSON)</span>
           </button>
         </div>
       )}
       {preview && (
         <div className="settings-confirm" role="region" aria-label="Backup restore preview">
-          <span className="checkin-label">Backup preview &middot; Schema v{preview.payload.schemaVersion}</span>
-          <div className="backup-counts">
-            <span className="gap-pill">Tasks: {preview.counts.tasks}</span>
-            <span className="gap-pill">Fixed blocks: {preview.counts.fixed_blocks}</span>
-            <span className="gap-pill">Courses: {preview.counts.courses}</span>
-            <span className="gap-pill">Goals: {preview.counts.goals}</span>
-            <span className="gap-pill">Reflections: {preview.counts.nightly_reflections}</span>
-            <span className="gap-pill">Total: {preview.totalRecords}</span>
+          <span className="section-label">Backup preview &middot; Schema v{preview.payload.schemaVersion}</span>
+          <div className="backup-summary-line tabular-nums">
+            <span>Tasks: {preview.counts.tasks}</span>
+            <span>Fixed blocks: {preview.counts.fixed_blocks}</span>
+            <span>Courses: {preview.counts.courses}</span>
+            <span>Goals: {preview.counts.goals}</span>
+            <span>Reflections: {preview.counts.nightly_reflections}</span>
+            <span>Total: {preview.totalRecords}</span>
           </div>
           {preview.strippedFieldCount > 0 && (
-            <p className="block-meta">
+            <p className="meta-sub">
               {preview.strippedFieldCount} unexpected field{preview.strippedFieldCount === 1 ? '' : 's'} will be stripped before import.
             </p>
           )}
-          <p className="block-meta">Confirming replaces all 9 local tables on this device in one atomic transaction.</p>
+          <p className="meta-sub">Confirming replaces all 9 local tables on this device in one atomic transaction.</p>
           <div className="row-actions">
-            <button type="button" className="btn-ghost" disabled={locked} onClick={() => setPreview(null)}>Cancel</button>
-            <button type="button" className="btn-primary" disabled={locked} onClick={() => { void handleConfirmRestore(); }}>
+            <button type="button" className="btn-ghost btn-compact" disabled={locked} onClick={() => setPreview(null)}>Cancel</button>
+            <button type="button" className="btn-primary btn-compact" disabled={locked} onClick={() => { void handleConfirmRestore(); }}>
               {busy === 'restore' ? 'Restoring...' : 'Confirm Restore'}
             </button>
           </div>

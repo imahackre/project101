@@ -2,11 +2,12 @@ import {
   planGoalChunks, validateGoalDraft, type GoalDraft,
 } from '../engine/goalChunker';
 import {
-  epochMinutesToIso, isUtcIso, localDateOf, localDateTimeToEpochMinutes, nowUtcIso, type UtcIso,
+  epochMinutesToIso, isLocalDate, isUtcIso, localDateOf, localDateTimeToEpochMinutes, nowUtcIso,
+  type LocalDate, type UtcIso,
 } from '../engine/time';
 import type { RaquoDatabase } from './database';
 import { deleteGoal } from './integrity';
-import type { Goal, Task } from './types';
+import type { Goal, GoalType, Task } from './types';
 
 export interface CreateSpacedGoalOptions {
   timeZone: string;
@@ -19,6 +20,32 @@ export interface CreateSpacedGoalResult {
   spacingNotice: string | null;
 }
 
+export interface GoalEditDraft {
+  title: string;
+  goal_type: GoalType;
+  due_date: LocalDate;
+  course_id?: number | null;
+  first_tiny_step?: string | null;
+}
+
+export interface GoalEditValidationErrors {
+  title?: string;
+  due_date?: string;
+  first_tiny_step?: string;
+}
+
+export function validateGoalEditDraft(draft: GoalEditDraft): GoalEditValidationErrors {
+  const errors: GoalEditValidationErrors = {};
+  const title = draft.title.trim();
+  const tinyStep = (draft.first_tiny_step ?? '').trim();
+
+  if (title.length === 0) errors.title = 'Add a goal title';
+  else if (title.length > 100) errors.title = 'Goal title must be 100 characters or fewer';
+  if (!isLocalDate(draft.due_date)) errors.due_date = 'Choose a valid due date';
+  if (tinyStep.length > 160) errors.first_tiny_step = 'First 2-Minute Action must be 160 characters or fewer';
+  return errors;
+}
+
 export async function listGoals(db: RaquoDatabase): Promise<Goal[]> {
   const rows = await db.goals.toArray();
   return rows.sort((a, b) => a.due_at.localeCompare(b.due_at) || a.id - b.id);
@@ -26,6 +53,55 @@ export async function listGoals(db: RaquoDatabase): Promise<Goal[]> {
 
 export async function removeGoal(db: RaquoDatabase, goalId: number): Promise<void> {
   await deleteGoal(db, goalId);
+}
+
+/** Updates a goal's title, type, course, due date, and tiny step across its child sessions without losing session progress. */
+export async function updateGoal(
+  db: RaquoDatabase,
+  goalId: number,
+  draft: GoalEditDraft,
+  options: { timeZone: string },
+): Promise<Goal> {
+  const firstError = Object.values(validateGoalEditDraft(draft))[0];
+  if (firstError !== undefined) throw new RangeError(firstError);
+
+  const trimmedTitle = draft.title.trim();
+  const tinyStep = (draft.first_tiny_step ?? '').trim();
+  const dueAtIso = epochMinutesToIso(localDateTimeToEpochMinutes(draft.due_date, '23:59', options.timeZone));
+
+  return db.transaction('rw', [db.courses, db.goals, db.tasks], async () => {
+    const existing = await db.goals.get(goalId);
+    if (existing === undefined) throw new Error('Goal not found');
+
+    const courseId = draft.course_id !== undefined ? draft.course_id : existing.course_id;
+    if (courseId !== null && (await db.courses.get(courseId)) === undefined) {
+      throw new Error('Course not found');
+    }
+
+    const updatedGoal: Goal = {
+      ...existing,
+      title: trimmedTitle,
+      goal_type: draft.goal_type,
+      course_id: courseId,
+      due_at: dueAtIso,
+    };
+    await db.goals.put(updatedGoal);
+
+    const childTasks = await db.tasks.where('parent_goal_id').equals(goalId).toArray();
+    for (const child of childTasks) {
+      const sessionNum = child.session_index ?? 1;
+      await db.tasks.put({
+        ...child,
+        course_id: courseId,
+        due_at: dueAtIso,
+        title: `${trimmedTitle} - Session ${sessionNum} of ${existing.total_sessions}`,
+        first_tiny_step: draft.first_tiny_step !== undefined
+          ? (tinyStep.length > 0 ? tinyStep : null)
+          : child.first_tiny_step,
+      });
+    }
+    return updatedGoal;
+  });
 }
 
 /** Atomically inserts a `goals` record and its spaced child `tasks` rows linked by `parent_goal_id`. */

@@ -3,6 +3,7 @@ import { expandFixedBlocks72h } from './expander';
 import { resolveBedtimeCutoffMinute } from './gaps';
 import { MIN_USABLE_GAP_MINUTES } from './gapSmoke';
 import { isoToEpochMinutes, type HHMM, type UtcIso } from './time';
+import { isContextCompatible } from './triage';
 
 export const NO_USABLE_GAP_LABEL = 'No usable gap';
 
@@ -22,6 +23,7 @@ export interface ComputeGapBadgeInput {
   nowIso: UtcIso;
   timeZone: string;
   targetBedtime: HHMM;
+  anchorWakeEarliest?: HHMM;
   fixedBlocks: readonly FixedBlock[];
   exceptions: readonly BlockException[];
   manualOverrideMinutes?: number | null;
@@ -36,7 +38,9 @@ interface AutoGapState {
 }
 
 function computeAutoGap(input: ComputeGapBadgeInput, nowMinute: number): AutoGapState {
-  const bedtimeCutoffMinute = resolveBedtimeCutoffMinute(input.nowIso, input.targetBedtime, input.timeZone);
+  const bedtimeCutoffMinute = resolveBedtimeCutoffMinute(
+    input.nowIso, input.targetBedtime, input.timeZone, input.anchorWakeEarliest,
+  );
   if (bedtimeCutoffMinute <= nowMinute) {
     return { availableMinutes: 0, isUsable: false, label: NO_USABLE_GAP_LABEL, nextBlockTitle: null, reason: 'past_bedtime' };
   }
@@ -95,8 +99,7 @@ export function filterTasksForCheckIn(
   options: { contextTag: ContextTag; isUsableGap: boolean },
 ): Task[] {
   return tasks.filter((t) => {
-    const contextMatch = t.context_tag === 'any' || options.contextTag === 'any' || t.context_tag === options.contextTag;
-    if (!contextMatch) return false;
+    if (!isContextCompatible(t.context_tag, options.contextTag)) return false;
     return options.isUsableGap || t.remaining_minutes <= MIN_USABLE_GAP_MINUTES;
   });
 }

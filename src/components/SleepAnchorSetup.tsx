@@ -1,8 +1,11 @@
 import { useState, type FormEvent } from 'react';
+import { ArrowRight, Moon, RotateCcw } from 'lucide-react';
 import {
   computeWakeWindowMinutes, evaluateSleepOpportunity, validateSleepAnchors,
   type SleepAnchorDraft,
 } from '../engine/sleepAnchors';
+import { BottomSheet } from './BottomSheet';
+import { RaquoBrandMark, RaquoMascot } from './RaquoMascot';
 
 interface SleepAnchorSetupProps {
   mode: 'onboarding' | 'edit';
@@ -53,22 +56,58 @@ export function SleepAnchorSetup({ mode, initial, onSave, onOpenRestore, onClose
   const formContent = (
     <>
       {mode === 'onboarding' ? (
-        <div>
-          <span className="badge">Step 1 of 3 &middot; Sleep anchors</span>
-          <h1>Set your sleep anchors</h1>
-          <p>Start from these defaults or adjust your bedtime, wake window, and commute buffer. You can change them anytime.</p>
+        <div className="progress-header">
+          <div className="header-row">
+            <div className="brand-lockup" aria-label="Raquo">
+              <RaquoBrandMark size={32} />
+              <span className="brand-wordmark">Raquo</span>
+            </div>
+            <span className="deck-counter tabular-nums">Step 1 of 3</span>
+          </div>
+          <div
+            className="progress-track"
+            role="progressbar"
+            aria-label="Onboarding progress"
+            aria-valuenow={33}
+            aria-valuemin={0}
+            aria-valuemax={100}
+          >
+            <div className="progress-fill" style={{ width: '33%' }} />
+          </div>
+          <ol className="onboarding-steps-list" aria-label="Setup steps">
+            <li className="onboarding-step-item active" aria-current="step">
+              <Moon size={15} aria-hidden="true" />
+              <span>1. Sleep anchors</span>
+            </li>
+            <li className="onboarding-step-item">2. First context</li>
+            <li className="onboarding-step-item">3. Live Now</li>
+          </ol>
+
+          <div className="onboarding-mascot-row">
+            <RaquoMascot mood="sleepy" size="md" />
+            <div className="companion-speech">
+              <h1 style={{ fontSize: '1.35rem', marginBottom: '0.2rem' }}>Set your sleep anchors</h1>
+              <p className="companion-body">
+                I&apos;m Raquo. We already filled calm defaults below—tweak your bedtime and wake window or keep them as is.
+              </p>
+            </div>
+          </div>
         </div>
-      ) : (
-        <div className="header-row">
-          <h2>Sleep anchors</h2>
-          <button className="btn-ghost" type="button" onClick={onClose}>Close</button>
-        </div>
-      )}
-      <form className="form-grid" noValidate onSubmit={(e) => { void handleSubmit(e); }}>
+      ) : null}
+
+      <form
+        id={mode === 'edit' ? 'sleep-anchor-edit-form' : undefined}
+        className="form-grid form-grid-datetime"
+        noValidate
+        onSubmit={(e) => { void handleSubmit(e); }}
+      >
         <div className="field">
           <label htmlFor="sa-bedtime">Target bedtime</label>
           <input
-            id="sa-bedtime" type="time" value={targetBedtime} aria-invalid={Boolean(errors.target_bedtime)}
+            id="sa-bedtime"
+            type="time"
+            value={targetBedtime}
+            aria-invalid={Boolean(errors.target_bedtime)}
             onChange={(e) => { setTargetBedtime(e.target.value); setSubmitError(null); }}
           />
           {errors.target_bedtime && <span className="field-error" role="alert">{errors.target_bedtime}</span>}
@@ -76,7 +115,11 @@ export function SleepAnchorSetup({ mode, initial, onSave, onOpenRestore, onClose
         <div className="field">
           <label htmlFor="sa-commute">Commute buffer (min)</label>
           <input
-            id="sa-commute" type="number" min={0} max={180} value={commuteInput}
+            id="sa-commute"
+            type="number"
+            min={0}
+            max={180}
+            value={commuteInput}
             aria-invalid={Boolean(errors.default_commute_mins)}
             onChange={(e) => { setCommuteInput(e.target.value); setSubmitError(null); }}
           />
@@ -85,7 +128,9 @@ export function SleepAnchorSetup({ mode, initial, onSave, onOpenRestore, onClose
         <div className="field">
           <label htmlFor="sa-wake-earliest">Earliest wake</label>
           <input
-            id="sa-wake-earliest" type="time" value={wakeEarliest}
+            id="sa-wake-earliest"
+            type="time"
+            value={wakeEarliest}
             aria-invalid={Boolean(errors.anchor_wake_earliest || errors.wake_window)}
             onChange={(e) => { setWakeEarliest(e.target.value); setSubmitError(null); }}
           />
@@ -94,45 +139,52 @@ export function SleepAnchorSetup({ mode, initial, onSave, onOpenRestore, onClose
         <div className="field">
           <label htmlFor="sa-wake-latest">Latest wake</label>
           <input
-            id="sa-wake-latest" type="time" value={wakeLatest}
+            id="sa-wake-latest"
+            type="time"
+            value={wakeLatest}
             aria-invalid={Boolean(errors.anchor_wake_latest || errors.wake_window)}
             onChange={(e) => { setWakeLatest(e.target.value); setSubmitError(null); }}
           />
           {errors.anchor_wake_latest && <span className="field-error" role="alert">{errors.anchor_wake_latest}</span>}
         </div>
+
         {errors.wake_window ? (
           <span className="field-error field-full" role="alert">{errors.wake_window}</span>
-        ) : wakeWidth !== null ? (
-          <span className="sleep-meta field-full">Wake window: {wakeWidth}m (15-120m)</span>
+        ) : (wakeWidth !== null || opportunity) ? (
+          <p className="meta-sub field-full tabular-nums">
+            {wakeWidth !== null ? `Wake window: ${wakeWidth}m (15–120m)` : ''}
+            {wakeWidth !== null && opportunity ? ' · ' : ''}
+            {opportunity ? `Estimated sleep opportunity: ${opportunity.label}` : ''}
+          </p>
         ) : null}
-        {opportunity && (
-          <span className="sleep-meta field-full">Estimated sleep opportunity: {opportunity.label}</span>
-        )}
+
         {opportunity?.note && (
           <p className="notice field-full" role="status">{opportunity.note}</p>
         )}
         {submitError && <span className="field-error field-full" role="alert">{submitError}</span>}
-        <div className="row-actions field-full">
-          <button className="btn-primary" type="submit" disabled={saving}>
-            {mode === 'onboarding' ? 'Continue' : 'Save anchors'}
-          </button>
-          {mode === 'onboarding' && onOpenRestore && (
-            <button className="btn-ghost" type="button" disabled={saving} onClick={onOpenRestore}>
-              Restore Backup (JSON)
+
+        {mode === 'onboarding' && (
+          <div className="row-actions field-full" style={{ marginTop: '0.25rem' }}>
+            <button className="btn-primary" type="submit" disabled={saving} style={{ flex: 1 }}>
+              <span>Continue</span>
+              <ArrowRight size={18} aria-hidden="true" />
             </button>
-          )}
-          {mode === 'edit' && (
-            <button className="btn-ghost" type="button" onClick={onClose}>Cancel</button>
-          )}
-        </div>
+            {onOpenRestore && (
+              <button className="btn-ghost" type="button" disabled={saving} onClick={onOpenRestore}>
+                <RotateCcw size={16} aria-hidden="true" />
+                <span>Restore Backup</span>
+              </button>
+            )}
+          </div>
+        )}
       </form>
     </>
   );
 
   if (mode === 'onboarding') {
     return (
-      <main className="app-shell">
-        <section className="status-card sleep-setup-card" aria-label="Sleep anchor setup">
+      <main className="onboarding-shell">
+        <section className="surface-card flex flex-col gap-5" aria-label="Sleep anchor setup">
           {formContent}
         </section>
       </main>
@@ -140,8 +192,18 @@ export function SleepAnchorSetup({ mode, initial, onSave, onOpenRestore, onClose
   }
 
   return (
-    <div className="sheet-backdrop" role="dialog" aria-modal="true" aria-label="Edit sleep anchors">
-      <div className="sheet-panel">{formContent}</div>
-    </div>
+    <BottomSheet
+      ariaLabel="Edit sleep anchors"
+      title="Sleep Anchors"
+      dismissible={!saving}
+      onClose={onClose}
+      confirmAction={{
+        formId: 'sleep-anchor-edit-form',
+        disabled: saving,
+        ariaLabel: 'Save sleep anchors',
+      }}
+    >
+      <div className="flex flex-col gap-4">{formContent}</div>
+    </BottomSheet>
   );
 }

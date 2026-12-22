@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { FixedBlock, Task } from '../db/types';
+import type { FixedBlock, Goal, Task } from '../db/types';
 import {
-  BACKLOG_FILTERS, buildWeeklyScheduleView, getBacklogEmptyCopy, partitionBacklogTasks,
+  BACKLOG_FILTERS, buildBacklogDisplayModel, buildWeeklyScheduleView, getBacklogEmptyCopy,
+  isGoalSessionUnlocked, partitionBacklogTasks,
 } from './views';
 
 const NOW = '2026-12-22T12:00:00.000Z';
@@ -80,5 +81,68 @@ describe('Backlog and Weekly Schedule view helpers (US-14 T-14.1)', () => {
     expect(allView.groups[1]?.blocks.map((b) => b.id)).toEqual([4]);
 
     expect(buildWeeklyScheduleView([])).toEqual({ groups: [], activeCount: 0, pausedCount: 0, totalCount: 0 });
+  });
+
+  it('collapses split goal sessions under one main task and enforces sequential unlock order', () => {
+    const goal: Goal = {
+      id: 10, course_id: 1, title: 'Algorithms Midterm', goal_type: 'exam',
+      due_at: '2026-12-29T23:59:00.000Z', total_est_minutes: 105, total_sessions: 3,
+      created_at: '2026-12-22T08:00:00.000Z',
+    };
+    const standalone = makeTask(1, { title: 'Read Ch 4' });
+    const s1 = makeTask(2, { parent_goal_id: 10, session_index: 1, title: 'Algorithms Midterm - Session 1 of 3', est_minutes: 35, remaining_minutes: 35 });
+    const s2 = makeTask(3, { parent_goal_id: 10, session_index: 2, title: 'Algorithms Midterm - Session 2 of 3', est_minutes: 35, remaining_minutes: 35 });
+    const s3 = makeTask(4, { parent_goal_id: 10, session_index: 3, title: 'Algorithms Midterm - Session 3 of 3', est_minutes: 35, remaining_minutes: 35 });
+
+    const initial = buildBacklogDisplayModel([standalone, s3, s1, s2], [goal], NOW);
+    expect(initial.counts).toEqual({ open: 2, snoozed: 0, done: 0 });
+    expect(initial.total).toBe(2);
+    const goalEntry = initial.open.find((e) => e.kind === 'goal');
+    expect(goalEntry?.kind).toBe('goal');
+    if (goalEntry?.kind === 'goal') {
+      expect(goalEntry.title).toBe('Algorithms Midterm');
+      expect(goalEntry.doneCount).toBe(0);
+      expect(goalEntry.nextAvailableSession?.id).toBe(s1.id);
+      expect(goalEntry.sessions.map((s) => [s.sessionNumber, s.state, s.lockedBySessionNumber])).toEqual([
+        [1, 'available', null],
+        [2, 'locked', 1],
+        [3, 'locked', 1],
+      ]);
+    }
+    expect(isGoalSessionUnlocked(s1, [standalone, s1, s2, s3])).toBe(true);
+    expect(isGoalSessionUnlocked(s2, [standalone, s1, s2, s3])).toBe(false);
+
+    // Completing Session 1 unlocks Session 2 while Session 3 stays locked behind Session 2
+    const s1Done = { ...s1, status: 'done' as const, completed_at: '2026-12-22T11:00:00.000Z', remaining_minutes: 0 };
+    const afterOne = buildBacklogDisplayModel([standalone, s1Done, s2, s3], [goal], NOW);
+    const goalAfterOne = afterOne.open.find((e) => e.kind === 'goal');
+    if (goalAfterOne?.kind === 'goal') {
+      expect(goalAfterOne.doneCount).toBe(1);
+      expect(goalAfterOne.remainingMinutes).toBe(70);
+      expect(goalAfterOne.sessions.map((s) => [s.sessionNumber, s.state, s.lockedBySessionNumber])).toEqual([
+        [1, 'done', null],
+        [2, 'available', null],
+        [3, 'locked', 2],
+      ]);
+    }
+    expect(isGoalSessionUnlocked(s2, [standalone, s1Done, s2, s3])).toBe(true);
+    expect(isGoalSessionUnlocked(s3, [standalone, s1Done, s2, s3])).toBe(false);
+
+    // Snoozing the active session moves the goal to Snoozed and keeps later sessions locked
+    const s2Snoozed = { ...s2, snoozed_until: '2026-12-22T14:00:00.000Z' };
+    const whileSnoozed = buildBacklogDisplayModel([standalone, s1Done, s2Snoozed, s3], [goal], NOW);
+    expect(whileSnoozed.counts).toEqual({ open: 1, snoozed: 1, done: 0 });
+    const snoozedGoal = whileSnoozed.snoozed[0];
+    expect(snoozedGoal?.kind).toBe('goal');
+    if (snoozedGoal?.kind === 'goal') {
+      expect(snoozedGoal.sessions.map((s) => s.state)).toEqual(['done', 'snoozed', 'locked']);
+    }
+
+    // Completing all sessions moves the goal to Done
+    const s2Done = { ...s2, status: 'done' as const, completed_at: '2026-12-22T11:30:00.000Z', remaining_minutes: 0 };
+    const s3Done = { ...s3, status: 'done' as const, completed_at: '2026-12-22T12:00:00.000Z', remaining_minutes: 0 };
+    const allDone = buildBacklogDisplayModel([standalone, s1Done, s2Done, s3Done], [goal], NOW);
+    expect(allDone.counts).toEqual({ open: 1, snoozed: 0, done: 1 });
+    expect(allDone.done[0]?.kind).toBe('goal');
   });
 });

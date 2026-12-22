@@ -4,8 +4,10 @@ import {
   MAX_NOW_CARDS,
   computeDomainBonus,
   computeEnergyMatch,
+  computeTaskUrgency,
   computeTimeFit,
   computeUrgency,
+  isContextCompatible,
   rankNowCards,
 } from './triage';
 
@@ -120,5 +122,70 @@ describe('rankNowCards (US-07)', () => {
     expect(calibrated?.calibratedRemainingMinutes).toBe(45);
     expect(calibrated?.isStarterSprint).toBe(true);
     expect(calibrated?.starterSprintLabel).toBe('20m Starter Sprint');
+  });
+
+  it('matches laptop/phone tasks on campus or at home while keeping phone-only and campus/home boundaries strict', () => {
+    expect(isContextCompatible('laptop', 'campus')).toBe(true);
+    expect(isContextCompatible('phone', 'campus')).toBe(true);
+    expect(isContextCompatible('home', 'campus')).toBe(false);
+
+    expect(isContextCompatible('laptop', 'home')).toBe(true);
+    expect(isContextCompatible('phone', 'home')).toBe(true);
+    expect(isContextCompatible('campus', 'home')).toBe(false);
+
+    expect(isContextCompatible('phone', 'laptop')).toBe(true);
+    expect(isContextCompatible('campus', 'laptop')).toBe(false);
+    expect(isContextCompatible('home', 'laptop')).toBe(false);
+
+    expect(isContextCompatible('laptop', 'phone')).toBe(false);
+    expect(isContextCompatible('campus', 'phone')).toBe(false);
+    expect(isContextCompatible('home', 'phone')).toBe(false);
+    expect(isContextCompatible('any', 'phone')).toBe(true);
+
+    const tasks = [
+      makeTask(1, { context_tag: 'campus' }),
+      makeTask(2, { context_tag: 'laptop' }),
+      makeTask(3, { context_tag: 'phone' }),
+      makeTask(4, { context_tag: 'home' }),
+    ];
+    const campusCards = rankNowCards({ tasks, nowIso: NOW, energy: 'medium', contextTag: 'campus', availableMinutes: 40 });
+    expect(campusCards.map((c) => c.task.id)).toEqual([1, 2, 3]);
+    expect(campusCards.some((c) => c.task.id === 4)).toBe(false);
+
+    const homeCards = rankNowCards({ tasks, nowIso: NOW, energy: 'medium', contextTag: 'home', availableMinutes: 40 });
+    expect(homeCards.map((c) => c.task.id)).toEqual([4, 2, 3]);
+    expect(homeCards.some((c) => c.task.id === 1)).toBe(false);
+  });
+
+  it('elevates spaced goal sessions targeted for today and gently paces future-dated sessions behind today work', () => {
+    const dueNextWeek = '2026-12-28T23:59:00.000Z';
+    const dueIn5Days = '2026-12-26T08:00:00.000Z';
+
+    const todayGoalSession = makeTask(1, {
+      parent_goal_id: 7, session_index: 1, context_tag: 'any',
+      due_at: dueNextWeek, target_date: '2026-12-21',
+    });
+    const standaloneLater = makeTask(2, {
+      context_tag: 'any', due_at: dueIn5Days, target_date: null,
+    });
+    const futureGoalSession = makeTask(3, {
+      parent_goal_id: 8, session_index: 2, context_tag: 'any',
+      due_at: dueNextWeek, target_date: '2026-12-23',
+    });
+
+    expect(computeTaskUrgency(todayGoalSession, NOW, 'UTC')).toBeGreaterThan(computeTaskUrgency(standaloneLater, NOW, 'UTC'));
+    expect(computeTaskUrgency(futureGoalSession, NOW, 'UTC')).toBeLessThan(computeTaskUrgency(standaloneLater, NOW, 'UTC'));
+
+    const ranked = rankNowCards({
+      tasks: [futureGoalSession, standaloneLater, todayGoalSession],
+      nowIso: NOW, timeZone: 'UTC', energy: 'medium', contextTag: 'campus', availableMinutes: 40,
+    });
+    expect(ranked.map((c) => c.task.id)).toEqual([1, 2, 3]);
+
+    // When no other tasks compete, future-dated session still surfaces cleanly
+    const onlyFuture = rankNowCards({
+      tasks: [futureGoalSession], nowIso: NOW, timeZone: 'UTC', energy: 'medium', contextTag: 'campus', availableMinutes: 40,
+    });
+    expect(onlyFuture.map((c) => c.task.id)).toEqual([3]);
   });
 });

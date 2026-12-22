@@ -1,4 +1,5 @@
 import { isUtcIso, localDateOf, localDayOfWeek, nowUtcIso, type HHMM, type UtcIso } from '../engine/time';
+import { ensureCourseForScheduleClassInTx } from './courses';
 import { createDefaultUserSettings, type RaquoDatabase } from './database';
 import { validateFixedBlockDraft, type FixedBlockValidationErrors } from './fixedBlocks';
 import { validateQuickCaptureDraft } from './tasks';
@@ -98,11 +99,13 @@ export async function completeOnboardingContext(
   if (!isUtcIso(nowIso)) throw new RangeError('Expected valid UTC ISO-8601 timestamp');
   const todayDow = localDayOfWeek(localDateOf(nowIso, input.timeZone));
 
-  return db.transaction('rw', [db.user_settings, db.fixed_blocks, db.tasks], async () => {
+  return db.transaction('rw', [db.user_settings, db.fixed_blocks, db.courses, db.tasks], async () => {
     let addedBlock: FixedBlock | null = null;
     if (input.nextClass && input.nextClass.title.trim().length > 0) {
+      const title = input.nextClass.title.trim();
+      const course = await ensureCourseForScheduleClassInTx(db, title, nowIso);
       const payload: Omit<FixedBlock, 'id'> = {
-        course_id: null, title: input.nextClass.title.trim(), block_type: 'class',
+        course_id: course.id, title, block_type: 'class',
         day_of_week: todayDow, start_time: input.nextClass.start_time, end_time: input.nextClass.end_time,
         location_tag: input.nextClass.location_tag ?? 'campus', is_active: 1,
       };

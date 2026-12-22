@@ -28,6 +28,29 @@ describe('Bedtime protection and cognitive recovery guardrails (US-08 T-08.1)', 
 
     const postMidnight = buildGuardedNowDeck({ tasks, events: [], nowIso: '2026-12-21T23:45:00.000Z', timeZone: 'UTC', targetBedtime: '00:30', energy: 'high', contextTag: 'campus', availableMinutes: 45 });
     expect(postMidnight.state.bedtimeActive).toBe(true);
+
+    // Pre-midnight bedtime (23:30) stays protected after midnight (00:15, 03:00) until 07:00 wake anchor
+    const pastMidnight0015 = buildGuardedNowDeck({
+      tasks, events: [], nowIso: '2026-12-22T00:15:00.000Z', timeZone: 'UTC',
+      targetBedtime: '23:30', anchorWakeEarliest: '07:00', energy: 'high', contextTag: 'campus', availableMinutes: 45,
+    });
+    expect(pastMidnight0015.state.bedtimeActive).toBe(true);
+    expect(pastMidnight0015.guardrailCard?.kind).toBe('nightly_reset');
+    expect(pastMidnight0015.taskCards.map((c) => c.task.id)).toEqual([tErrand.id]);
+
+    const pastMidnight0300 = buildGuardedNowDeck({
+      tasks, events: [], nowIso: '2026-12-22T03:00:00.000Z', timeZone: 'UTC',
+      targetBedtime: '23:30', anchorWakeEarliest: '07:00', energy: 'high', contextTag: 'campus', availableMinutes: 45,
+    });
+    expect(pastMidnight0300.state.bedtimeActive).toBe(true);
+
+    const morningWake = buildGuardedNowDeck({
+      tasks, events: [], nowIso: '2026-12-22T07:00:00.000Z', timeZone: 'UTC',
+      targetBedtime: '23:30', anchorWakeEarliest: '07:00', energy: 'high', contextTag: 'campus', availableMinutes: 60,
+    });
+    expect(morningWake.state.bedtimeActive).toBe(false);
+    expect(morningWake.guardrailCard).toBeNull();
+    expect(morningWake.taskCards.some((c) => c.task.id === tHigh.id)).toBe(true);
   });
 
   it('injects 10-15m Recovery Break after >=45m continuous high focus and resets after logged break or idle gap', async () => {

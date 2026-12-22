@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createCourse, listCourses, removeCourse, validateCourseDraft } from './courses';
 import { createRaquoDatabase, type RaquoDatabase } from './database';
 import {
-  createQuickTask, DEFAULT_QUICK_CAPTURE_DRAFT, listEligibleOpenTasks, validateQuickCaptureDraft,
+  createQuickTask, DEFAULT_QUICK_CAPTURE_DRAFT, listEligibleOpenTasks, removeTask,
+  updateQuickTask, validateQuickCaptureDraft,
 } from './tasks';
 
 const NOW = '2026-12-21T04:00:00.000Z';
@@ -65,6 +66,12 @@ describe('Quick Capture task and course CRUD (US-03 T-03.1)', () => {
 
     const task = await createQuickTask(db, { title: 'Problem Set 3', course_id: course.id }, NOW);
     expect(task.course_id).toBe(course.id);
+    const errandWithCourse = await createQuickTask(
+      db,
+      { title: 'Pick up laundry', domain: 'errand', course_id: course.id },
+      NOW,
+    );
+    expect(errandWithCourse.course_id).toBeNull();
     await removeCourse(db, course.id);
     expect((await db.tasks.get(task.id))?.course_id).toBeNull();
   });
@@ -83,5 +90,54 @@ describe('Quick Capture task and course CRUD (US-03 T-03.1)', () => {
 
     const eligible = await listEligibleOpenTasks(db, NOW);
     expect(eligible.map((t) => t.id)).toEqual([soonDue.id, laterDue.id, expiredSnooze.id, noDue.id]);
+  });
+
+  it('updates backlog task details (clearing course when switched to errand) and removes task cleanly', async () => {
+    const course = await createCourse(db, { code: 'BIO101', name: 'Biology', color_hex: '#10b981' }, NOW);
+    const task = await createQuickTask(db, {
+      title: 'Read Chapter 2',
+      domain: 'study',
+      course_id: course.id,
+      est_minutes: 30,
+      energy_level: 'medium',
+      context_tag: 'laptop',
+    }, NOW);
+
+    const editedStudy = await updateQuickTask(db, task.id, {
+      title: '  Read Chapter 2 & 3  ',
+      domain: 'study',
+      course_id: course.id,
+      est_minutes: 45,
+      energy_level: 'high',
+      context_tag: 'campus',
+      priority_weight: 'high',
+      first_tiny_step: 'Open lecture slides',
+      is_heavy: 1,
+    });
+    expect(editedStudy).toMatchObject({
+      id: task.id,
+      title: 'Read Chapter 2 & 3',
+      course_id: course.id,
+      est_minutes: 45,
+      remaining_minutes: 45,
+      energy_level: 'high',
+      context_tag: 'campus',
+      priority_weight: 'high',
+      first_tiny_step: 'Open lecture slides',
+      is_heavy: 1,
+    });
+
+    const switchedToErrand = await updateQuickTask(db, task.id, {
+      title: 'Return bio lab coat',
+      domain: 'errand',
+      course_id: course.id,
+      est_minutes: 20,
+    });
+    expect(switchedToErrand.domain).toBe('errand');
+    expect(switchedToErrand.course_id).toBeNull();
+    expect(switchedToErrand.remaining_minutes).toBe(20);
+
+    await removeTask(db, task.id);
+    expect(await db.tasks.get(task.id)).toBeUndefined();
   });
 });

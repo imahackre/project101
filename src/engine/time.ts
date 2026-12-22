@@ -121,6 +121,22 @@ export function formatHHMM(minutes: number): HHMM {
   return `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
 }
 
+/** Formats a canonical `HH:MM` wall-clock string into 12-hour AM/PM format (e.g. `14:00` -> `2:00 PM`). */
+export function formatTime12h(hhmm: string): string {
+  const m = HHMM_RE.exec(hhmm.trim());
+  if (!m || m[1] === undefined || m[2] === undefined) return hhmm;
+  const hour24 = Number(m[1]);
+  const minute = m[2];
+  const period = hour24 >= 12 ? 'PM' : 'AM';
+  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  return `${hour12}:${minute} ${period}`;
+}
+
+/** Formats a canonical `HH:MM` start/end range in 12-hour AM/PM format (e.g. `2:00 PM–3:30 PM`). */
+export function formatTimeRange12h(startHHMM: string, endHHMM: string, separator = '–'): string {
+  return `${formatTime12h(startHHMM)}${separator}${formatTime12h(endHHMM)}`;
+}
+
 export function isLocalDate(value: string): boolean {
   try {
     parseLocalDate(value);

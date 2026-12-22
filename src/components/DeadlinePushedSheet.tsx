@@ -4,7 +4,8 @@ import {
   type DeadlineDraft,
 } from '../db/deadlines';
 import type { Task } from '../db/types';
-import { nowUtcIso, toLocalParts, type UtcIso } from '../engine/time';
+import { formatTime12h, nowUtcIso, toLocalParts, type UtcIso } from '../engine/time';
+import { BottomSheet } from './BottomSheet';
 
 const PUSH_PRESETS = [
   { label: '+1 day', days: 1 },
@@ -43,56 +44,60 @@ export function DeadlinePushedSheet({
   }
 
   return (
-    <div className="sheet-backdrop" role="dialog" aria-modal="true" aria-label={`Push deadline for ${task.title}`}>
-      <div className="sheet-panel">
-        <div className="header-row">
-          <h2>Deadline Pushed</h2>
-          <button className="btn-ghost" type="button" disabled={busy} onClick={onClose}>Close</button>
-        </div>
-        <p className="now-card-meta">{task.title}</p>
-        <p className="block-meta">
-          {currentDue ? `Current deadline: ${currentDue.date} ${currentDue.time}` : 'No deadline set yet.'}
-        </p>
-        <div className="chip-group" role="group" aria-label="Quick deadline shifts" style={{ marginBottom: '0.75rem' }}>
-          {PUSH_PRESETS.map((preset) => (
-            <button
-              key={preset.days}
-              type="button"
-              className="chip"
-              disabled={busy}
-              onClick={() => {
-                setDraft((prev) => shiftDeadlineDraftDays(prev, preset.days, fallbackDate));
-                setFormError(null);
-              }}
-            >
-              {preset.label}
-            </button>
-          ))}
-        </div>
-        <form className="form-grid" noValidate onSubmit={(e) => { void handleSubmit(e); }}>
+    <BottomSheet
+      ariaLabel={`Push deadline for ${task.title}`}
+      title="Deadline Pushed"
+      dismissible={!busy}
+      onClose={onClose}
+      confirmAction={{
+        formId: 'deadline-pushed-form',
+        disabled: busy || !liveValidation.ok,
+        ariaLabel: 'Save new deadline',
+      }}
+    >
+      <p className="now-card-meta">{task.title}</p>
+      <p className="meta-sub tabular-nums" style={{ marginBottom: '0.85rem' }}>
+        {currentDue ? `Current deadline: ${currentDue.date} ${formatTime12h(currentDue.time)}` : 'No deadline set yet.'}
+      </p>
+      <div className="tactile-choice-grid" role="group" aria-label="Quick deadline shifts" style={{ marginBottom: '0.9rem' }}>
+        {PUSH_PRESETS.map((preset) => (
+          <button
+            key={preset.days}
+            type="button"
+            className="choice-btn"
+            disabled={busy}
+            onClick={() => {
+              setDraft((prev) => shiftDeadlineDraftDays(prev, preset.days, fallbackDate));
+              setFormError(null);
+            }}
+          >
+            {preset.label}
+          </button>
+        ))}
+      </div>
+      <form id="deadline-pushed-form" className="form-grid form-grid-datetime" noValidate onSubmit={(e) => { void handleSubmit(e); }}>
           <div className="field">
             <label htmlFor="dp-date">New date</label>
             <input
-              id="dp-date" type="date" value={draft.date} disabled={busy}
+              id="dp-date"
+              type="date"
+              value={draft.date}
+              disabled={busy}
               onChange={(e) => { setDraft({ ...draft, date: e.target.value }); setFormError(null); }}
             />
           </div>
           <div className="field">
             <label htmlFor="dp-time">New time</label>
             <input
-              id="dp-time" type="time" value={draft.time} disabled={busy}
+              id="dp-time"
+              type="time"
+              value={draft.time}
+              disabled={busy}
               onChange={(e) => { setDraft({ ...draft, time: e.target.value }); setFormError(null); }}
             />
           </div>
           {visibleError && <span className="field-error field-full" role="alert">{visibleError}</span>}
-          <div className="row-actions field-full">
-            <button className="btn-ghost" type="button" disabled={busy} onClick={onClose}>Cancel</button>
-            <button className="btn-primary" type="submit" disabled={busy || !liveValidation.ok}>
-              {busy ? 'Saving...' : 'Save new deadline'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+      </form>
+    </BottomSheet>
   );
 }
