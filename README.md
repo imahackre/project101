@@ -29,3 +29,7 @@ Run the development server or preview the offline PWA build over your local Wi-F
 npm run dev -- --host
 npm run preview -- --host
 ```
+
+## Static HTTPS hosting and security headers
+
+Production HTTPS security headers (`Content-Security-Policy` with `connect-src 'none'` on app routes and `connect-src 'self'` on `/sw.js`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy`, `Strict-Transport-Security`, and `X-Frame-Options: DENY`) are configured in `public/_headers` (Cloudflare Pages) and `vercel.json` (Vercel), mirrored locally by `npm run preview`, and verified in CI via `npm run verify:privacy` (see [docs/PRIVACY_VERIFICATION.md](./docs/PRIVACY_VERIFICATION.md)).

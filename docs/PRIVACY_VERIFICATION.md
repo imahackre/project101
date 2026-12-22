@@ -26,3 +26,16 @@ Use this manual check on a fresh production build to verify `SEC-02` Scenario 1 
 ## Unhandled error check
 
 While DevTools is open during the session above, inspect the Console panel. ESLint blocks raw `console` calls and outbound APIs (`fetch`, `XMLHttpRequest`, `WebSocket`, `navigator.sendBeacon`) across `src/`. Global runtime error handlers route unhandled failures through `src/privacy/safeLogger.ts`, which keeps only the UTC timestamp, error code, safe `Error.name`, and query-stripped stack frames. Confirm that no task titles, `first_tiny_step` text, course names, block titles, or reflection notes appear in Console output.
+
+## HTTP security headers check (SEC-01)
+
+`npm run verify:privacy` also verifies that `dist/_headers` exists, enforces `Content-Security-Policy` with `script-src 'self'` and `connect-src 'none'` on `/*`, restricts `/sw.js` to `connect-src 'self'` for same-origin Workbox precaching, sets `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy`, `Strict-Transport-Security`, and `X-Frame-Options: DENY`, and confirms `dist/index.html` contains zero inline scripts, inline style blocks, or inline event handlers.
+
+To inspect live response headers locally before deployment, run `npm run build && npm run preview` and check both `/` and `/sw.js` (or inspect the deployed HTTPS origin in browser DevTools Network -> Response Headers):
+
+```bash
+curl -I http://localhost:4173/
+curl -I http://localhost:4173/sw.js
+```
+
+Confirm `/` returns `connect-src 'none'` and zero `'unsafe-inline'`, `/sw.js` returns `connect-src 'self'` with `Cache-Control: no-cache`, and deployed HTTPS responses include `Strict-Transport-Security`.
