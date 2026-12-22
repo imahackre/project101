@@ -9,6 +9,7 @@ import { QuickCaptureSheet } from './components/QuickCaptureSheet';
 import { SettingsSheet } from './components/SettingsSheet';
 import { SleepAnchorSetup } from './components/SleepAnchorSetup';
 import { SnoozedBacklog } from './components/SnoozedBacklog';
+import { StoragePersistenceBanner } from './components/StoragePersistenceBanner';
 import { UndoSnackbar } from './components/UndoSnackbar';
 import { WeeklySchedule } from './components/WeeklySchedule';
 import { exportBackupJson, restoreBackupAtomically, type RaquoBackupPayload } from './db/backup';
@@ -54,6 +55,10 @@ import { getDeviceTimeZone, localDateOf, nowUtcIso, toLocalParts, type UtcIso } 
 import type { NowCard } from './engine/triage';
 import { eraseAllLocalData } from './privacy/eraseAllData';
 import { logSafeError } from './privacy/safeLogger';
+import {
+  dismissStorageReminder, isStorageReminderDismissed, requestPersistentStorage,
+  shouldShowStorageReminder, type StoragePersistenceReport,
+} from './privacy/storagePersistence';
 
 interface RecoveryState { errorName: string; recoveryJson: string | null; suggestedFilename: string | null }
 type UndoToken = TaskActionUndoToken | BlockExceptionUndoToken;
@@ -129,6 +134,8 @@ export function App() {
   const [sleepEditorOpen, setSleepEditorOpen] = useState(false);
   const [firstFocusDone, setFirstFocusDone] = useState(false);
   const [showFullSchedule, setShowFullSchedule] = useState(false);
+  const [storageReport, setStorageReport] = useState<StoragePersistenceReport | null>(null);
+  const [storageReminderDismissed, setStorageReminderDismissed] = useState<boolean>(() => isStorageReminderDismissed());
   const [nowIso, setNowIso] = useState<string>(() => nowUtcIso());
 
   const applyWorkspaceSnapshot = useCallback((snap: WorkspaceSnapshot) => {
@@ -184,6 +191,13 @@ export function App() {
       if (undoTimerRef.current !== null) window.clearTimeout(undoTimerRef.current);
     };
   }, [applyWorkspaceSnapshot, timeZone]);
+
+  useEffect(() => {
+    if (settings?.onboarding_completed !== 1) return;
+    let cancelled = false;
+    void requestPersistentStorage().then((report) => { if (!cancelled) setStorageReport(report); });
+    return () => { cancelled = true; };
+  }, [settings?.onboarding_completed]);
 
   const today = useMemo(() => (
     settings ? computeTodayFreeGaps({
@@ -581,6 +595,7 @@ export function App() {
       setSettingsOpen(false);
       setSleepSetupDone(false);
       setShowFullSchedule(false);
+      setStorageReminderDismissed(isStorageReminderDismissed());
       applyWorkspaceSnapshot(await loadWorkspaceSnapshot(nowUtcIso(), timeZone));
       const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
       setStartedNotice(`Restored backup (${total} records across all local tables).`);
@@ -623,6 +638,8 @@ export function App() {
       setSleepSetupDone(false);
       setFirstFocusDone(false);
       setShowFullSchedule(false);
+      setStorageReport(null);
+      setStorageReminderDismissed(false);
       setNowIso(resetNow);
     } catch (err: unknown) {
       logSafeError(err, 'db', 'ERASE_ALL_FAILED');
@@ -731,6 +748,15 @@ export function App() {
         onNotNow={handleNotNow} onLogBreak={(mins) => { void handleLogRecoveryBreak(mins); }}
         onWindDown={handleWindDown} onOpenBacklog={handleOpenBacklog}
       />
+      {storageReport && shouldShowStorageReminder({
+        onboardingCompleted: settings?.onboarding_completed === 1, firstFocusDone,
+        report: storageReport, dismissed: storageReminderDismissed,
+      }) && (
+        <StoragePersistenceBanner
+          report={storageReport} onOpenBackup={() => setSettingsOpen(true)}
+          onDismiss={() => { dismissStorageReminder(); setStorageReminderDismissed(true); }}
+        />
+      )}
       <SnoozedBacklog
         id="snoozed-backlog" openTasks={tasks} snoozedTasks={snoozedTasks} coursesById={courseById} timeZone={timeZone}
         guardrailActive={guardedDeck.state.suppressHighEnergyStudy} openExpanded={backlogOpen} busyTaskId={busyTaskId}
@@ -811,6 +837,7 @@ export function App() {
       {settingsOpen && (
         <SettingsSheet
           sleepSummary={settings ? `${settings.target_bedtime} bedtime \u00b7 ${settings.anchor_wake_earliest}-${settings.anchor_wake_latest} wake` : null}
+          storageReport={storageReport}
           onEditSleepAnchors={() => setSleepEditorOpen(true)}
           onExportBackup={handleExportBackup}
           onRestoreBackup={handleRestoreBackup}

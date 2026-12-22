@@ -1,7 +1,7 @@
 # Data inventory and RA 10173 mapping
 
 **Status:** Active for Release 1 through Release 3 (`EN-05`, Issue #3)
-**Last updated:** 2026-12-21
+**Last updated:** 2026-12-22
 **Schema source:** `raquo_v2_blueprint.md` Section 6 (implemented in Dexie.js under `EN-03`)
 
 ## Classification and storage rules
@@ -147,7 +147,7 @@ Each stored column falls into one of four sensitivity classes:
 
 ## Non-IndexedDB local browser state
 
-Small UI state keys live in `localStorage` or `sessionStorage`: Classroom Privacy Mode preference (`SEC-05`), `Hide titles` toggle, Add to Home Screen banner dismissal (`SEC-06`), last Morning Glance date (`US-17`), active focus timer UTC start timestamp (`US-11`), and opt-in flags for beta export (`US-25`) and error reporting (`EN-07`). Static app bundles live in Service Worker Cache Storage. All of these stores are cleared alongside IndexedDB by `Erase All Data` (`SEC-03`).
+Small non-PII UI state keys live in `localStorage` or `sessionStorage`: active focus timer UTC start metadata (`raquo:active_focus_session:v1`, `US-11`), calm storage durability / Home Screen reminder dismissal (`raquo:storage_reminder_dismissed:v1`, `SEC-01` / `SEC-06`), and planned R2/R3 preferences (Classroom Privacy Mode `SEC-05`, `Hide titles` toggle, last Morning Glance date `US-17`, and opt-in flags for beta export `US-25` and error reporting `EN-07`). Static app bundles live in Service Worker Cache Storage. All of these stores are cleared alongside IndexedDB by `Erase All Data` (`SEC-03`).
 
 ## RA 10173 (Philippine Data Privacy Act) basis and rights mapping
 

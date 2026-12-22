@@ -262,3 +262,7 @@ p { margin: 0 0 0.75rem; line-height: 1.5; color: #cbd5e1; }
   overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
 }
 .backup-counts { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.install-steps {
+  margin: 0.35rem 0 0; padding-left: 1.2rem; display: flex; flex-direction: column; gap: 0.3rem;
+  font-size: 0.88rem; color: #cbd5e1; line-height: 1.45;
+}

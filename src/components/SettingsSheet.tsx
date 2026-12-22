@@ -4,11 +4,15 @@ import {
   advanceEraseStep, cancelEraseStep, ERASE_STEP_1_MESSAGE, ERASE_STEP_2_MESSAGE,
   type EraseConfirmationStep,
 } from '../privacy/eraseAllData';
+import {
+  describeStorageStatus, getAddToHomeScreenSteps, type StoragePersistenceReport,
+} from '../privacy/storagePersistence';
 import { BackupRestoreSection } from './BackupRestoreSection';
 
 interface SettingsSheetProps {
   onboardingMode?: boolean;
   sleepSummary: string | null;
+  storageReport?: StoragePersistenceReport | null;
   onEditSleepAnchors: () => void;
   onExportBackup: () => Promise<ExportBackupResult>;
   onRestoreBackup: (payload: RaquoBackupPayload) => Promise<void>;
@@ -17,11 +21,12 @@ interface SettingsSheetProps {
 }
 
 export function SettingsSheet({
-  onboardingMode = false, sleepSummary, onEditSleepAnchors,
+  onboardingMode = false, sleepSummary, storageReport = null, onEditSleepAnchors,
   onExportBackup, onRestoreBackup, onEraseAllData, onClose,
 }: SettingsSheetProps) {
   const [eraseStep, setEraseStep] = useState<EraseConfirmationStep>('idle');
   const [eraseError, setEraseError] = useState<string | null>(null);
+  const [showInstallSteps, setShowInstallSteps] = useState(false);
   const busy = eraseStep === 'erasing';
 
   async function confirmFinalErase() {
@@ -81,6 +86,17 @@ export function SettingsSheet({
           <p className="block-meta">
             All tasks, schedules, and settings stay local to this browser or device with zero backend sync.
           </p>
+          <p className="block-meta">{describeStorageStatus(storageReport)}</p>
+          {storageReport && !storageReport.env.isStandalone && !storageReport.env.isCapacitorNative && (
+            <div className="row-actions">
+              <button type="button" className="btn-ghost" aria-expanded={showInstallSteps} onClick={() => setShowInstallSteps((v) => !v)}>
+                {showInstallSteps ? 'Hide Home Screen steps' : 'Add to Home Screen steps'}
+              </button>
+            </div>
+          )}
+          {showInstallSteps && storageReport && (
+            <ol className="install-steps">{getAddToHomeScreenSteps(storageReport.env).map((step) => <li key={step}>{step}</li>)}</ol>
+          )}
           {eraseStep === 'idle' && (
             <div className="row-actions">
               <button
