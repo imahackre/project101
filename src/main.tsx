@@ -14,9 +14,12 @@ import { App } from './App';
 import { applyDocumentTheme, readStoredTheme } from './engine/theme';
 import './index.css';
 import { installGlobalErrorHandlers } from './privacy/safeLogger';
+import { detectRuntimeEnvironment } from './privacy/storagePersistence';
 
 applyDocumentTheme(readStoredTheme());
-registerSW({ immediate: true });
+if (!detectRuntimeEnvironment().isCapacitorNative) {
+  registerSW({ immediate: true });
+}
 installGlobalErrorHandlers(window);
 
 const rootElement = document.getElementById('root');

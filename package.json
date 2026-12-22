@@ -9,11 +9,14 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run && node --test scripts/verify-zero-network.test.mjs",
+    "test": "vitest run && node --test scripts/verify-zero-network.test.mjs scripts/verify-ios-config.test.mjs",
     "test:watch": "vitest",
-    "verify:privacy": "node scripts/verify-zero-network.mjs dist"
+    "verify:privacy": "node scripts/verify-zero-network.mjs dist",
+    "cap:sync": "npm run build && npx cap sync ios"
   },
   "dependencies": {
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/ios": "^9.2.0",
     "@fontsource/bricolage-grotesque": "^5.3.2",
     "@fontsource/jetbrains-mono": "^5.3.1",
     "@fontsource/plus-jakarta-sans": "^5.3.1",
@@ -25,6 +28,7 @@
     "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.2.0",
     "@eslint/js": "^9.26.0",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
@@ -39,5 +43,8 @@
     "vite": "^6.3.5",
     "vite-plugin-pwa": "^1.3.0",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "plist": "^5.0.1"
   }
 }
